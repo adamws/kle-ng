@@ -45,7 +45,7 @@
     "bootstrap": "^5.3.8",
     "bootstrap-icons": "^1.13.1",
     "decimal.js": "^10.6.0",
-    "ergogen": "^4.2.1",
+    "ergogen": "^4.3.0",
     "fuse.js": "^7.5.0",
     "js-yaml": "^5.3.0",
     "json5": "^2.2.3",
