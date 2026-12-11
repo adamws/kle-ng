@@ -3,6 +3,7 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { getThree } from '@/utils/three-loader'
 import type * as THREE from 'three'
 import BiArrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.svg'
+import BiExclamationTriangle from 'bootstrap-icons/icons/exclamation-triangle.svg'
 
 const props = defineProps<{
   stlData: string | undefined
@@ -196,8 +197,17 @@ async function setupScene() {
   const width = container.offsetWidth
   const height = container.offsetHeight
 
-  // Create renderer
-  renderer = new THREE.WebGLRenderer({ canvas: canvasRef.value, antialias: true })
+  // Create renderer. THREE.WebGLRenderer throws when WebGL is unavailable
+  // (unsupported browser, disabled hardware acceleration, blocklisted GPU, ...)
+  webglError.value = false
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: canvasRef.value, antialias: true })
+  } catch (error) {
+    console.warn('Plate 3D preview: failed to create WebGL renderer', error)
+    renderer = null
+    webglError.value = true
+    return
+  }
 
   // Check WebGL context
   if (!renderer.getContext()) {
@@ -405,8 +415,17 @@ function disposeScene() {
     </div>
 
     <!-- WebGL error -->
-    <div v-else-if="webglError" class="preview-placeholder">
-      WebGL unavailable — browser context limit reached
+    <div
+      v-else-if="webglError"
+      class="preview-placeholder"
+      data-testid="plate-3d-webgl-warning"
+    >
+      <div class="alert alert-warning mb-0 mx-3 text-center" role="alert">
+        <BiExclamationTriangle class="me-1" />
+        3D preview is unavailable: WebGL 2 could not be initialized. Check that your browser
+        supports WebGL 2 and that hardware acceleration is enabled, or that too many tabs are not
+        using WebGL. Plate generation and export are not affected.
+      </div>
     </div>
 
     <!-- No STL (outline disabled) -->

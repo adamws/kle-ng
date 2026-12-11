@@ -60,6 +60,37 @@ test.describe('Plate Generator', () => {
     await expect(page.locator(PG.THREE_CANVAS)).toBeVisible({ timeout: 15000 })
   })
 
+  test('shows a warning in 3D preview when WebGL is unavailable', async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        type: string,
+        ...args: unknown[]
+      ) {
+        if (type.startsWith('webgl') || type === 'experimental-webgl') return null
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return (original as any).call(this, type, ...args)
+      } as typeof original
+    })
+
+    const editor = new KeyboardEditorPage(page)
+    await editor.goto()
+
+    const canvas = new CanvasTestHelper(page)
+    await canvas.loadJsonLayout(JSON.stringify([['A', 'B', 'C']]))
+
+    const helper = new PlateGeneratorHelper(page)
+    await helper.expandSection()
+    await helper.enableOutline('rectangular')
+    await helper.generateAndWait()
+
+    await page.locator(PG.RESULTS_TAB_3D).click()
+
+    await expect(page.locator(PG.WEBGL_WARNING)).toBeVisible({ timeout: 15000 })
+    await expect(page.locator(PG.THREE_CANVAS)).toBeHidden()
+  })
+
   test('loads the defaults from the JSON tab, and Apply resets the settings', async ({ page }) => {
     const editor = new KeyboardEditorPage(page)
     await editor.goto()

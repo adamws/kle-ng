@@ -258,6 +258,7 @@ export const SELECTORS = {
     MERGE_WITH_CUTOUTS: '#mergeWithCutouts',
     RESULTS_TAB_3D: '[data-testid="plate-results-tab-3d"]',
     THREE_CANVAS: '[data-testid="plate-3d-canvas"]',
+    WEBGL_WARNING: '[data-testid="plate-3d-webgl-warning"]',
     TAB_JSON: '[data-testid="plate-tab-json"]',
     JSON_DEFAULTS_BTN: '[data-testid="plate-json-defaults-btn"]',
     JSON_APPLY_BTN: '.plate-json-view button:has-text("Apply")',

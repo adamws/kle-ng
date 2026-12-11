@@ -186,8 +186,10 @@ jobs:
       - name: Create test output directory
         run: mkdir -p e2e/test-output
 
+      # Headless Firefox has no WebGL without a display server (the 3D preview would show
+      # its "WebGL unavailable" warning), so run it under a virtual display.
       - name: Run e2e tests
-        run: npx playwright test --project=${{ matrix.project }} --max-failures=1
+        run: ${{ matrix.project == 'firefox' && 'xvfb-run -a ' || '' }}npx playwright test --project=${{ matrix.project }} --max-failures=1
         timeout-minutes: ${{ matrix.timeout }}
 
       - name: Upload Playwright HTML report
