@@ -60,6 +60,14 @@
   "overrides": {
     "ergogen": {
       "kle-serial": "github:adamws/kle-serial2#v0.19.0"
+    },
+    "js-beautify": {
+      "editorconfig": {
+        "minimatch": "^11.0.12"
+      },
+      "glob": {
+        "minimatch": "^11.0.12"
+      }
     }
   },
   "devDependencies": {
