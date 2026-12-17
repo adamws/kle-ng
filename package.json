@@ -65,9 +65,11 @@
       "editorconfig": {
         "minimatch": "^11.0.12"
       },
-      "glob": {
-        "minimatch": "^11.0.12"
-      }
+      "glob": "^15.0.7"
+    },
+    "svgo": {
+      "css-select": "^7.0.0",
+      "css-what": "^8.1.0"
     }
   },
   "devDependencies": {
