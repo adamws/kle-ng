@@ -19,6 +19,7 @@ import {
 } from '@/utils/pcb/pcb-settings-serializer'
 import { validatePcbSettingsJson } from '@/utils/pcb/pcb-settings-validator'
 import { applyViaEncoderSwitchMount } from '@/utils/pcb-encoder'
+import { applyQmkLayoutOptions } from '@/utils/pcb/qmk-layout-options'
 import { annotateMatrixAutomatically } from '@/utils/matrix-annotation'
 import { getKleInternalFormatForExport } from '@/utils/serialization'
 import { useKeyboardStore, type Keyboard } from '@/stores/keyboard'
@@ -329,9 +330,12 @@ export const usePcbGeneratorStore = defineStore('pcbGenerator', () => {
       }
 
       // Mark VIA-annotated rotary encoders with sm="rot_ec11" so the backend
-      // places encoder footprints. Operates on the serialized snapshot only,
-      // leaving the user's layout untouched.
-      const backendLayout = applyViaEncoderSwitchMount(layout)
+      // places encoder footprints, and turn QMK layout membership (labels[9])
+      // into the option,choice labels kbplacer reads, so the variants of a
+      // multi-layout QMK import do not count as duplicate matrix positions.
+      // Both operate on the serialized snapshot only, leaving the user's
+      // layout untouched.
+      const backendLayout = applyViaEncoderSwitchMount(applyQmkLayoutOptions(layout))
 
       const request = {
         layout: backendLayout,

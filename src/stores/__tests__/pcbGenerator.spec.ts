@@ -481,6 +481,30 @@ describe('pcbGenerator store', () => {
       expect(store.taskStatus).toEqual(mockResponse)
     })
 
+    it('should send QMK layout variants as option,choice labels', async () => {
+      const store = usePcbGeneratorStore()
+      const qmkKey = (x: number, width: number, tag: string) => ({
+        labels: ['3,5', '', '', '', '', '', '', '', '', tag],
+        x,
+        y: 0,
+        width,
+      })
+      const layout = { meta: {}, keys: [qmkKey(5, 1, '0'), qmkKey(5, 2, '1')] }
+      mockKeyboardStore.getSerializedData.mockReturnValue(layout)
+      vi.mocked(pcbApi.submitTask).mockResolvedValue({
+        task_id: 't',
+        task_status: 'PENDING',
+        task_result: {},
+      })
+
+      await store.startTask()
+
+      const sent = vi.mocked(pcbApi.submitTask).mock.calls[0]![0].layout as typeof layout
+      expect(sent.keys.map((k) => k.labels[8])).toEqual(['', '0,1'])
+      // The editor's layout is not changed.
+      expect(layout.keys[1]!.labels[8]).toBe('')
+    })
+
     it('should omit LED fields when the LED chain is disabled', async () => {
       const store = usePcbGeneratorStore()
       mockKeyboardStore.getSerializedData.mockReturnValue({ meta: {}, keys: [{ x: 0, y: 0 }] })

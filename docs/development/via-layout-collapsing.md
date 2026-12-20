@@ -14,7 +14,8 @@ is applied in each generation pipeline (PCB vs. plate).
 | `src/utils/keyboard-geometry.ts`        | `getKeyCenter` — rotation-aware key center                              |
 | `src/stores/keyboard.ts`                | `isViaAnnotated` detector (`isValidViaLabel` on `labels[0]`)            |
 | `src/stores/plateGenerator.ts`          | Applies `collapseViaLayout` before plate generation                     |
-| `src/stores/pcbGenerator.ts`            | Sends raw keys to the backend, which collapses server-side              |
+| `src/stores/pcbGenerator.ts`            | Sends the keys to the backend, which collapses server-side              |
+| `src/utils/pcb/qmk-layout-options.ts`   | `applyQmkLayoutOptions`: QMK `labels[9]` tags → `labels[8]` options     |
 | `kicad-kbplacer/kbplacer/kle_serial.py` | `MatrixAnnotatedKeyboard.collapse()` — the reference implementation     |
 
 ---
@@ -152,7 +153,7 @@ applies the same rule, so plate and PCB still agree.
 
 | Pipeline                | Entry point                                    | How collapsing happens                                                                                                                                                                                                                                                                                |
 | ----------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **PCB**                 | `pcbGenerator.ts` → `pcbApi.submitTask`        | Sends the **raw** serialized layout; the kle-ng-api backend runs kbplacer, which calls `MatrixAnnotatedKeyboard.collapse()`.                                                                                                                                                                          |
+| **PCB**                 | `pcbGenerator.ts` → `pcbApi.submitTask`        | Sends the serialized layout, with QMK membership turned into options (see [QMK imports](#qmk-imports-on-the-pcb-path)); the kle-ng-api backend runs kbplacer, which calls `MatrixAnnotatedKeyboard.collapse()`.                                                                                       |
 | **Plate**               | `plateGenerator.ts` → `generatePlate()`        | Calls `collapseViaLayout(keyboardStore.keys)` when `isViaAnnotated`, **before** the JSON round-trip and `postMessage` to the worker.                                                                                                                                                                  |
 | **Collision detection** | `key-collisions.ts` → `findLayoutCollisions()` | Builds **one variant per layout choice** with `collapseToLayoutChoicePlacements` and checks each separately. Deliberately _not_ a superset: the superset overlaps by construction (a 2U backspace and the two 1U keys that replace it), so checking it would report every alternative as a collision. |
 
@@ -163,6 +164,30 @@ and collapsing is deterministic from the keys, no cache-key change is required.
 
 The plate collapse is a **superset** and is intentionally independent of the canvas layout-option
 preview (`displayLayoutChoices`): the generated plate always covers every option, exactly like the PCB.
+
+### QMK imports on the PCB path
+
+A multi-layout QMK import has no `option,choice` labels. Its layout-specific keys carry their
+QMK layout indices in `labels[9]` instead, at their real QMK coordinates (see
+[QMK Format](../import-export.md#qmk-format)). `validateMatrixDuplicates` accepts keys that share a
+matrix position when these tags are disjoint, but kbplacer reads only `labels[8]`: it sees two
+default keys at one position and fails with _"Duplicate matrix position for default layout keys
+not allowed"_.
+
+`applyQmkLayoutOptions` (`src/utils/pcb/qmk-layout-options.ts`) therefore rewrites the copy that
+`pcbGenerator.ts` sends. For each matrix position shared by QMK-tagged keys with disjoint tags:
+
+- the key in the lowest QMK layout stays a default key (empty `labels[8]`);
+- every other key gets `labels[8] = "<option>,1"`, one new option per distinct `labels[9]` tag,
+  numbered after the layout's existing options.
+
+These groups have **no choice 0**, so `collapse()` anchors each on itself and does not move its
+keys ([Groups with no choice 0](#groups-with-no-choice-0)): every variant stays where QMK placed
+it, as with kbplacer's own QMK parser (`parse_qmk`). A variant with the same matrix label and
+center as the default key is dropped by `collapse()`'s de-duplication. Positions whose keys all
+have `option,choice` labels already, or whose tags overlap or are missing, are left as they are.
+
+The editor's layout is not changed, and `labels[9]` is sent as it is.
 
 ---
 

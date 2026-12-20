@@ -187,7 +187,7 @@ Click a numbered button to enter **preview mode** for that layout. In preview mo
 
 The toolbar is hidden for single-layout keyboards and for keyboards without QMK membership tags.
 
-After importing a QMK layout, you can use the [PCB Generator](./pcb-generator) immediately since matrix coordinates are already assigned.
+After importing a QMK layout, you can use the [PCB Generator](./pcb-generator) immediately since matrix coordinates are already assigned. The generated PCB has a footprint for every switch position of every QMK layout, each placed where it is in its layout. Keys of different layouts that share a matrix position get overlapping footprints, as they would in KiCad from the same `info.json`.
 
 **On export**, layouts with matrix-annotated keys can be exported back to QMK `info.json` format using **Export → Download QMK JSON**. The reconstructed layout includes all original QMK metadata (keyboard_name, manufacturer, processor, USB config, etc.) merged with your updated key positions and dimensions.
 
