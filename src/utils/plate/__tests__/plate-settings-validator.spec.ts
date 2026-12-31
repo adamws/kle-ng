@@ -61,12 +61,22 @@ describe('validatePlateSettingsJson', () => {
         'alps-skcm',
         'alps-skcp',
         'kailh-choc-cpg1350',
+        'kailh-choc-cpg1350-tight',
+        'kailh-choc-cpg1353',
         'kailh-choc-cpg1232',
+        'gateron-low-profile',
+        'omron-b3g',
         'custom-rectangle',
       ]) {
         const r = validatePlateSettingsJson(JSON.stringify({ cutout: { switchType: t } }))
         expect(r.valid, `switchType ${t} should be valid`).toBe(true)
       }
+    })
+
+    it.each(['costar', 'mx-spec-costar'])('accepts the %s stabilizerType', (stabilizerType) => {
+      expect(validatePlateSettingsJson(JSON.stringify({ cutout: { stabilizerType } })).valid).toBe(
+        true,
+      )
     })
 
     it('rejects invalid stabilizerType', () => {

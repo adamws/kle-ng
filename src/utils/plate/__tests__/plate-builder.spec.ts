@@ -993,6 +993,8 @@ describe('Plate Builder – stabilizer clearance pockets', () => {
     'mx-bidirectional',
     'mx-spec',
     'mx-spec-narrow',
+    'mx-spec-costar',
+    'costar',
     'alps-aek',
     'alps-at101',
   ]
@@ -1010,14 +1012,18 @@ describe('Plate Builder – stabilizer clearance pockets', () => {
     return { footprint: cut.footprint, minX: minX!, minY: minY!, maxX: maxX!, maxY: maxY! }
   }
 
-  it.each(['mx-basic', 'mx-tight', 'mx-bidirectional', 'mx-spec', 'mx-spec-narrow'] as const)(
-    'centres the %s pocket on the switch, as far as its farther side',
-    (type) => {
-      const p = pocket(type)
-      expect(p.maxX).toBeCloseTo(-p.minX, 6)
-      expect(p.maxY).toBeCloseTo(-p.minY, 6)
-    },
-  )
+  it.each([
+    'mx-basic',
+    'mx-tight',
+    'mx-bidirectional',
+    'mx-spec',
+    'mx-spec-narrow',
+    'mx-spec-costar',
+  ] as const)('centres the %s pocket on the switch, as far as its farther side', (type) => {
+    const p = pocket(type)
+    expect(p.maxX).toBeCloseTo(-p.minX, 6)
+    expect(p.maxY).toBeCloseTo(-p.minY, 6)
+  })
 
   it('reaches as far as the asymmetric cutout needed', () => {
     // the mx-basic cutout spans -9 … 6 mm; the pocket clears 1.75 mm below it
@@ -1057,4 +1063,63 @@ describe('Plate Builder – stabilizer clearance pockets', () => {
       expect(measureArea(subtract(stab, footprint))).toBeLessThan(1e-6)
     },
   )
+})
+
+describe('Plate Builder – Costar stabilizers', () => {
+  const build = (key: Partial<Key>, extra: Partial<PlateBuilderOptions> = {}) =>
+    buildPlate([createKey({ x: 0, y: 0, ...key })], {
+      cutoutType: 'cherry-mx-basic',
+      stabilizerType: 'costar',
+      ...extra,
+    })
+
+  // coordinates are relative to the first key's centre
+  function dxfExtent(dxf: string) {
+    const values = (code: string) =>
+      [...dxf.matchAll(new RegExp(`^ *${code}\\r?\\n(-?[\\d.]+)\\r?$`, 'gm'))].map((m) =>
+        Number(m[1]),
+      )
+    const xs = [...values('10'), ...values('11')]
+    const ys = [...values('20'), ...values('21')]
+    return {
+      minX: Math.min(...xs),
+      maxX: Math.max(...xs),
+      minY: Math.min(...ys),
+      maxY: Math.max(...ys),
+    }
+  }
+
+  it('cuts 3.3 × 14.2 mm slots at the Cherry MX spacing', async () => {
+    const e = dxfExtent((await build({ width: 2 })).dxfContent)
+    expect(e.maxX).toBeCloseTo(11.938 + 1.65, 3)
+    expect(e.minX).toBeCloseTo(-11.938 - 1.65, 3)
+    expect(e.minY).toBeCloseTo(-7.75, 3)
+  })
+
+  it('shrinks the slots by half the kerf per side', async () => {
+    const e = dxfExtent((await build({ width: 2 }, { sizeAdjust: 0.2 })).dxfContent)
+    expect(e.maxX).toBeCloseTo(11.938 + 1.55, 3)
+    expect(e.minY).toBeCloseTo(-7.65, 3)
+  })
+
+  it('joins the slots with the Cherry MX spec outline, filleting every corner', async () => {
+    // a polyline vertex with a bulge (group code 42) starts an arc
+    const arcs = (dxf: string) => [...dxf.matchAll(/^ *42\r?\n-?[\d.]+\r?$/gm)].length
+    const sharp = await build({ width: 2 }, { stabilizerType: 'mx-spec-costar' })
+    const e = dxfExtent(sharp.dxfContent)
+    expect(e.maxX).toBeCloseTo(11.938 + 4.191, 3)
+    expect(e.minY).toBeCloseTo(-7.75, 3)
+    // per side: the housing's 20 corners less the two where the channels meet
+    const rounded = await build(
+      { width: 2 },
+      { stabilizerType: 'mx-spec-costar', stabilizerFilletRadius: 0.38 },
+    )
+    expect(arcs(sharp.dxfContent)).toBe(0)
+    expect(arcs(rounded.dxfContent)).toBe(2 * 18)
+  })
+
+  it('leaves a 1u key without slots', async () => {
+    const e = dxfExtent((await build({})).dxfContent)
+    expect(e.maxX).toBeCloseTo(7, 3)
+  })
 })

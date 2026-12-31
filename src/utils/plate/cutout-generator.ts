@@ -15,7 +15,14 @@ import type {
 } from '@/types/plate'
 import { getMakerJs } from '@/utils/makerjs-loader'
 import { D } from '@/utils/decimal-math'
-import { getCherryMxStabilizerSpacing, getAlpsStabilizerSpacing } from './plate-dimensions'
+import {
+  getCherryMxStabilizerSpacing,
+  getAlpsStabilizerSpacing,
+  getMxBasicStabDimensions,
+  getMxSpecLeftPadVertices,
+  type MxRectStabType,
+  type MxSpecStabType,
+} from './plate-dimensions'
 
 /**
  * Interface for cutout generators
@@ -347,6 +354,27 @@ export class KailhChocCPG1350 extends RectangleCutout {
   readonly height = 14
 }
 
+/** Choc V1 nominal housing size, for a snug fit (see the tolerance notes on KailhChocCPG1350). */
+export class KailhChocCPG1350Tight extends RectangleCutout {
+  readonly width = 13.8
+  readonly height = 13.8
+}
+
+export class KailhChocCPG1353 extends RectangleCutout {
+  readonly width = 14
+  readonly height = 14
+}
+
+export class GateronLowProfileCutout extends RectangleCutout {
+  readonly width = 14
+  readonly height = 14
+}
+
+export class OmronB3GCutout extends RectangleCutout {
+  readonly width = 13.5
+  readonly height = 13.5
+}
+
 export class KailhChocCPG1232 extends RectangleCutout {
   /**
    * Commentary from ai03 plate generator:
@@ -379,7 +407,11 @@ const cutoutGenerators: Record<string, CutoutGenerator> = {
   'alps-skcm': new AlpsSKCMCutout(),
   'alps-skcp': new AlpsSKCPCutout(),
   'kailh-choc-cpg1350': new KailhChocCPG1350(),
+  'kailh-choc-cpg1350-tight': new KailhChocCPG1350Tight(),
+  'kailh-choc-cpg1353': new KailhChocCPG1353(),
   'kailh-choc-cpg1232': new KailhChocCPG1232(),
+  'gateron-low-profile': new GateronLowProfileCutout(),
+  'omron-b3g': new OmronB3GCutout(),
 }
 
 /**
@@ -419,9 +451,29 @@ export function getCutoutOptions(): CutoutOption[] {
       description: 'Cutout for Choc V1 CPG1350, Chery MX compatible',
     },
     {
+      value: 'kailh-choc-cpg1350-tight',
+      label: 'Kailh Choc CPG1350 Tight (13.8mm x 13.8mm)',
+      description: 'Snug cutout for Choc V1 CPG1350, too small for Cherry MX switches',
+    },
+    {
+      value: 'kailh-choc-cpg1353',
+      label: 'Kailh Choc V2 CPG1353 (14mm x 14mm)',
+      description: 'Cutout for Choc V2 CPG1353 switches',
+    },
+    {
       value: 'kailh-choc-cpg1232',
       label: 'Kailh Choc CPG1232 (13.7mm x 12.7mm)',
       description: 'Cutout for Choc CPG1232 switches (Mini Choc)',
+    },
+    {
+      value: 'gateron-low-profile',
+      label: 'Gateron Low Profile 2.0/3.0 (14mm x 14mm)',
+      description: 'Cutout for Gateron Low Profile 2.0 and 3.0 switches',
+    },
+    {
+      value: 'omron-b3g',
+      label: 'Omron B3G/B3G-S (13.5mm x 13.5mm)',
+      description: 'Cutout for Omron B3G and B3G-S switches',
     },
     {
       value: 'custom-rectangle',
@@ -456,13 +508,17 @@ export function validateFilletRadius(
  * Get the maximum allowed stabilizer fillet radius for a given stabilizer type.
  * - mx-basic: 3.5mm (min(7, 15) / 2)
  * - mx-spec: 0.4mm (limited by the smallest feature — the cross-mount notch)
+ * - mx-spec-costar: 0.38mm (half of the 0.76mm deep Costar notch at the top)
+ * - costar: 1.65mm (min(3.3, 14.2) / 2)
  * - alps-aek: 1.3mm (min(2.67, 5.21) / 2)
  * - none: 0 (no stabilizer)
  */
 export function getMaxStabilizerFilletRadius(stabilizerType: StabilizerType): number {
+  if (stabilizerType === 'mx-spec-costar') return 0.38
   if (stabilizerType === 'mx-spec' || stabilizerType === 'mx-spec-narrow') return 0.4
   if (stabilizerType === 'mx-basic' || stabilizerType === 'mx-bidirectional') return 3.5
   if (stabilizerType === 'mx-tight') return 3.375
+  if (stabilizerType === 'costar') return 1.65
   if (stabilizerType === 'alps-aek' || stabilizerType === 'alps-at101') return 1.3
   return 0
 }
@@ -557,6 +613,17 @@ export function getStabilizerOptions(): StabilizerOption[] {
         'Almost spec-accurate Cherry MX stabilizer cutout but with narrow wire channel for all key sizes',
     },
     {
+      value: 'mx-spec-costar',
+      label: 'Cherry MX Spec + Costar (6.65mm x 14.2mm)',
+      description:
+        'Fits both Cherry MX and Costar stabilizers, but Cherry plate mount stabilizers hold less firmly than in Cherry MX Spec',
+    },
+    {
+      value: 'costar',
+      label: 'Costar (3.3mm x 14.2mm)',
+      description: 'Cutout for Costar and compatible plate-mounted stabilizers',
+    },
+    {
       value: 'alps-aek',
       label: 'Alps AEK (2.67mm x 5.21mm)',
       description: 'Alps specific for AEK stabilizer sizes',
@@ -577,9 +644,9 @@ export function getStabilizerOptions(): StabilizerOption[] {
 /**
  * Create a stabilizer cutout model for a key.
  *
- * Each stabilizer consists of two 7mm x 15mm rectangular cutouts positioned
- * symmetrically at ±spacing from the key center. The cutouts are vertically
- * offset with y range from -9mm to +6mm (center at y = -1.5mm).
+ * Each stabilizer consists of two rectangular cutouts positioned symmetrically
+ * at ±spacing from the key center. Their size and vertical offset depend on the
+ * type, see getMxBasicStabDimensions.
  *
  * For vertical keys (height > width), the assembly is rotated -90 degrees.
  *
@@ -593,7 +660,7 @@ export function getStabilizerOptions(): StabilizerOption[] {
  */
 export function createStabilizerMxBasicModel(
   makerjs: typeof MakerJs,
-  stabilizerType: 'mx-basic' | 'mx-tight' | 'mx-bidirectional',
+  stabilizerType: MxRectStabType,
   keyWidth: number,
   keyHeight: number,
   filletRadius: number,
@@ -609,15 +676,11 @@ export function createStabilizerMxBasicModel(
   const spacing = getCherryMxStabilizerSpacing(keySize)
   if (spacing === null) return null
 
-  const stabWidth = stabilizerType === 'mx-tight' ? 6.75 : 7
-  let stabHeight
-  if (stabilizerType === 'mx-basic') {
-    stabHeight = 15
-  } else if (stabilizerType === 'mx-tight') {
-    stabHeight = 14
-  } else {
-    stabHeight = 18
-  }
+  const {
+    width: stabWidth,
+    height: stabHeight,
+    moveYBase,
+  } = getMxBasicStabDimensions(stabilizerType)
 
   // Clamp fillet radius to max for stabilizer dimensions
   const maxFillet = D.div(D.min(stabWidth, stabHeight), 2)
@@ -639,13 +702,8 @@ export function createStabilizerMxBasicModel(
     // Rectangle bottom-left at (0,0). Single move to:
     // x: center horizontally on xOffset → -w/2 + xOffset
     const moveX = D.add(D.div(w, -2), xOffset)
-    // for mx-basic/mx-bidirectional:
-    // 2 mm between cutout bottom edge and switch bottom edge
-    // y: bottom at -14/2 - 2 = -9 (+ sizeAdjust/2 per-side kerf)
-    // for mx-tight:
-    // 1 mm between cutout bottom edge and switch bottom edge
-    // y: -8 (+ sizeAdjust/2 per-side kerf)
-    const moveY = D.add(stabilizerType === 'mx-tight' ? -8 : -9, D.div(sizeAdjust, 2))
+    // y: bottom edge at the type's moveYBase (+ sizeAdjust/2 per-side kerf)
+    const moveY = D.add(moveYBase, D.div(sizeAdjust, 2))
     cutout = makerjs.model.move(cutout, [moveX, moveY])
     return cutout
   }
@@ -681,6 +739,7 @@ export function createStabilizerMxBasicModel(
  * Reference: yet-another-keyboard-builder StabilizerMXSpec.js
  *
  * @param makerjs - The maker.js library
+ * @param stabilizerType - Outline variant
  * @param keyWidth - Key width in keyboard units
  * @param keyHeight - Key height in keyboard units
  * @param filletRadius - Fillet radius in mm
@@ -689,11 +748,11 @@ export function createStabilizerMxBasicModel(
  */
 export function createStabilizerMxSpecModel(
   makerjs: typeof MakerJs,
+  stabilizerType: MxSpecStabType,
   keyWidth: number,
   keyHeight: number,
   filletRadius: number,
   sizeAdjust: number,
-  narrowChannel: boolean = false,
 ): MakerJs.IModel | null {
   let keySize = keyWidth
   const isVertical = keyHeight > keyWidth
@@ -705,95 +764,33 @@ export function createStabilizerMxSpecModel(
   if (spacing === null) return null
 
   // sizeAdjust is the total kerf width; halve for per-side adjustment
-  const k = sizeAdjust / 2
+  const points = getMxSpecLeftPadVertices(sizeAdjust / 2, spacing, keySize, stabilizerType)
 
-  // Left cutout points (clockwise from top-left)
-  // Main housing body
-  const pA: [number, number] = [D.add(-3.3274, k), D.sub(5.6896, k)]
-  const pB: [number, number] = [D.sub(3.3274, k), D.sub(5.6896, k)]
-  const pC: [number, number] = [D.sub(3.3274, k), D.add(-6.604, k)]
-  // Bottom wire clip extension
-  const pD: [number, number] = [D.sub(1.524, k), D.add(-6.604, k)]
-  const pE: [number, number] = [D.sub(1.524, k), D.add(-7.7724, k)]
-  const pF: [number, number] = [D.add(-1.524, k), D.add(-7.7724, k)]
-  const pG: [number, number] = [D.add(-1.524, k), D.add(-6.604, k)]
-  const pH: [number, number] = [D.add(-3.3274, k), D.add(-6.604, k)]
-  // Cross-mount notch on left side
-  const pI: [number, number] = [D.add(-3.3274, k), D.add(-0.508, k)]
-  const pJ: [number, number] = [D.add(-4.191, k), D.add(-0.508, k)]
-  const pK: [number, number] = [D.add(-4.191, k), D.sub(2.286, k)]
-  const pL: [number, number] = [D.add(-3.3274, k), D.sub(2.286, k)]
-
-  // Horizontal wire channel points (vary by key size)
-  // For keys >= 3U the channel is narrower (4.6mm tall)
-  // For keys < 3U the channel is wider (10.69mm tall) to allow bar insertion
-  let pW: [number, number], pX: [number, number]
-  let pY: [number, number], pZ: [number, number]
-
-  if (narrowChannel || keySize >= 3) {
-    pW = [D.sub(3.3274, k), D.sub(2.3, k)]
-    pZ = [D.sub(3.3274, k), D.add(-2.3, k)]
-    pX = [spacing, D.sub(2.3, k)]
-    pY = [spacing, D.add(-2.3, k)]
-  } else {
-    pW = [D.sub(3.3274, k), D.sub(4.8768, k)]
-    pZ = [D.sub(3.3274, k), D.add(-5.8166, k)]
-    pX = [spacing, D.sub(4.8768, k)]
-    pY = [spacing, D.add(-5.8166, k)]
+  // The channel's far end stays open: there the left and right cutouts meet.
+  // It is the only edge at x = spacing.
+  const openEdge = points.findIndex(
+    ([x], i) => x === spacing && points[(i + 1) % points.length]![0] === spacing,
+  )
+  // Start past the open edge, so that consecutive lines always share a corner
+  const outline = [...points.slice(openEdge + 1), ...points.slice(0, openEdge + 1)]
+  const paths: Record<string, MakerJs.IPath> = {}
+  for (let i = 0; i < outline.length - 1; i++) {
+    paths[`line${i}`] = new makerjs.paths.Line(outline[i]!, outline[i + 1]!)
   }
-
-  // Build left cutout as line segments
-  const leftCutout: MakerJs.IModel = {
-    paths: {
-      line1: new makerjs.paths.Line(pA, pB),
-      line2a: new makerjs.paths.Line(pB, pW),
-      line2b: new makerjs.paths.Line(pW, pX),
-      line2c: new makerjs.paths.Line(pY, pZ),
-      line2d: new makerjs.paths.Line(pZ, pC),
-      line3: new makerjs.paths.Line(pC, pD),
-      line4: new makerjs.paths.Line(pD, pE),
-      line5: new makerjs.paths.Line(pE, pF),
-      line6: new makerjs.paths.Line(pF, pG),
-      line7: new makerjs.paths.Line(pG, pH),
-      line8: new makerjs.paths.Line(pH, pI),
-      line9: new makerjs.paths.Line(pI, pJ),
-      line10: new makerjs.paths.Line(pJ, pK),
-      line11: new makerjs.paths.Line(pK, pL),
-      line12: new makerjs.paths.Line(pL, pA),
-    },
-  }
+  const leftCutout: MakerJs.IModel = { paths }
 
   // Build right cutout — clone left, then mirror on X axis
   const rightCutout = makerjs.model.mirror(makerjs.model.clone(leftCutout), true, false)
 
   // Apply fillets to all corners
   if (filletRadius > 0) {
-    const maxFillet = getMaxStabilizerFilletRadius('mx-spec')
-    const f = Math.min(filletRadius, maxFillet)
-
-    const filletPairs: [string, string, string][] = [
-      ['line1', 'line2a', 'fillet1'],
-      ['line2a', 'line2b', 'fillet1a'],
-      ['line2c', 'line2d', 'fillet1b'],
-      ['line2d', 'line3', 'fillet2'],
-      ['line3', 'line4', 'fillet3'],
-      ['line4', 'line5', 'fillet4'],
-      ['line5', 'line6', 'fillet5'],
-      ['line6', 'line7', 'fillet6'],
-      ['line7', 'line8', 'fillet7'],
-      ['line8', 'line9', 'fillet8'],
-      ['line9', 'line10', 'fillet9'],
-      ['line10', 'line11', 'fillet10'],
-      ['line11', 'line12', 'fillet11'],
-      ['line12', 'line1', 'fillet12'],
-    ]
-
+    const f = Math.min(filletRadius, getMaxStabilizerFilletRadius(stabilizerType))
     for (const cutout of [leftCutout, rightCutout]) {
-      const paths = cutout.paths!
-      for (const [a, b, name] of filletPairs) {
-        const arc = makerjs.path.fillet(paths[a]!, paths[b]!, f)
+      const cutoutPaths = cutout.paths!
+      for (let i = 0; i < outline.length - 2; i++) {
+        const arc = makerjs.path.fillet(cutoutPaths[`line${i}`]!, cutoutPaths[`line${i + 1}`]!, f)
         if (arc) {
-          paths[name] = arc
+          cutoutPaths[`fillet${i}`] = arc
         }
       }
     }

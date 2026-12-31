@@ -265,16 +265,20 @@ Generates individual cutout shapes and handles validation.
 
 **Switch cutout dimensions:**
 
-| Type                  | Width (mm)        | Height (mm)  |
-| --------------------- | ----------------- | ------------ |
-| Cherry MX Basic       | 14.0              | 14.0         |
-| Cherry MX Openable    | 14.0 + (2 \* 0.8) | 14.0         |
-| Cherry MX/Alps Hybrid | 15.5 (bbox)       | 14.0 (bbox)  |
-| Alps SKCM/L           | 15.5              | 12.8         |
-| Alps SKCP             | 16.0              | 16.0         |
-| Kailh Choc CPG1350    | 14.0              | 14.0         |
-| Kailh Choc CPG1232    | 13.7              | 12.7         |
-| Custom Rectangle      | User-defined      | User-defined |
+| Type                        | Width (mm)        | Height (mm)  |
+| --------------------------- | ----------------- | ------------ |
+| Cherry MX Basic             | 14.0              | 14.0         |
+| Cherry MX Openable          | 14.0 + (2 \* 0.8) | 14.0         |
+| Cherry MX/Alps Hybrid       | 15.5 (bbox)       | 14.0 (bbox)  |
+| Alps SKCM/L                 | 15.5              | 12.8         |
+| Alps SKCP                   | 16.0              | 16.0         |
+| Kailh Choc CPG1350          | 14.0              | 14.0         |
+| Kailh Choc CPG1350 Tight    | 13.8              | 13.8         |
+| Kailh Choc CPG1353 (V2)     | 14.0              | 14.0         |
+| Kailh Choc CPG1232          | 13.7              | 12.7         |
+| Gateron Low Profile 2.0/3.0 | 14.0              | 14.0         |
+| Omron B3G/B3G-S             | 13.5              | 13.5         |
+| Custom Rectangle            | User-defined      | User-defined |
 
 **Cherry MX Openable:**
 
@@ -321,6 +325,8 @@ Implementation notes:
 - **MX Tight** — Simple 6.75mm x 14mm rectangular cutout pair, may not fit with third party stabilizers. Max fillet radius: 3.375mm.
 - **MX Spec** — Spec-accurate Cherry MX stabilizer with side notches and wire channel geometry. Max fillet radius: 0.4mm.
 - **MX Spec Narrow** — Same as MX Spec but with a narrower wire channel, provides more stable switch placement.
+- **MX Spec + Costar** — MX Spec outline joined with the Costar slot: a 3.3mm x 0.76mm notch at the top of each housing, and a 3.3mm wide bottom notch ending at the slot's edge. Fits both stabilizer families, but Cherry plate mount stabilizers lose part of the edge they clip to. Max fillet radius: 0.38mm.
+- **Costar** — Simple 3.3mm x 14.2mm rectangular cutout pair at the Cherry MX spacing, for Costar plate-mounted stabilizers. Max fillet radius: 1.65mm.
 - **None** — No stabilizer cutouts.
 
 **Stabilizer spacing by key size:**
@@ -388,9 +394,9 @@ Single source of truth for stabilizer spacing and pad dimension constants. Previ
 
 - `getCherryMxStabilizerSpacing(keySize)` — Returns the Cherry MX center-to-center stabilizer spacing in mm for the given key size, or `null` if no stabilizer is needed (key size < 2U).
 - `getAlpsStabilizerSpacing(keySize, isAt101)` — Returns the Alps stabilizer spacing in mm. The AT101 variant has an additional threshold at 2.75U (20.5mm).
-- `getMxBasicStabDimensions(type)` — Returns width, height, and Y-offset for the simple MX pad types (`mx-basic`, `mx-tight`, `mx-bidirectional`).
-- `getMxSpecLeftPadVertices(k, spacing, keySize, narrowChannel)` — Returns the 16-point clockwise polygon defining the left MX Spec stabilizer pad, with kerf compensation applied. The right pad is derived by negating X and reversing winding order.
-- Exported dimension constants: `MX_BASIC_STAB`, `MX_BIDIRECTIONAL_STAB`, `MX_TIGHT_STAB`, `ALPS_STAB`.
+- `getMxBasicStabDimensions(type)` — Returns width, height, and Y-offset for the rectangle-pair types (`mx-basic`, `mx-tight`, `mx-bidirectional`, `costar`).
+- `getMxSpecLeftPadVertices(k, spacing, keySize, type)` — Returns the clockwise polygon defining the left MX Spec stabilizer pad (16 points, 20 for `mx-spec-costar`), with kerf compensation applied. The right pad is derived by negating X and reversing winding order.
+- Exported dimension constants: `MX_BASIC_STAB`, `MX_BIDIRECTIONAL_STAB`, `MX_TIGHT_STAB`, `COSTAR_STAB`, `ALPS_STAB`.
 
 #### `plate/plate-settings-validator.ts`
 
@@ -633,6 +639,8 @@ When `backsideDepth > 0` and a key has a stabilizer cutout, `createStabBacksideC
 | `mx-bidirectional` | 0    | 0     | 1.75 | 1.75   |
 | `mx-spec`          | 0    | 0     | 1.31 | 3      |
 | `mx-spec-narrow`   | 0    | 0     | 1.31 | 3      |
+| `mx-spec-costar`   | 0    | 0     | 0.55 | 3.02   |
+| `costar`           | 0    | 0     | 0    | 0      |
 | `alps-aek`         | 0    | 0     | 0    | 0      |
 | `alps-at101`       | 0    | 0     | 0    | 0      |
 

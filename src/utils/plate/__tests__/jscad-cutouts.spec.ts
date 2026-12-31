@@ -149,6 +149,20 @@ describe('createMxBasicStabGeoms', () => {
     expect(bbox(right).height).toBeCloseTo(15, 4)
   })
 
+  it('2U Costar key — 3.3×14.2mm pads from -7.75 to 6.45mm', () => {
+    const [left, right] = createMxBasicStabGeoms('costar', { keyWidth: 2, keyHeight: 1 })!
+    for (const [pad, centerX] of [
+      [left, -11.938],
+      [right, 11.938],
+    ] as const) {
+      const b = bbox(pad)
+      expect(b.centerX).toBeCloseTo(centerX, 3)
+      expect(b.width).toBeCloseTo(3.3, 4)
+      expect(b.minY).toBeCloseTo(-7.75, 4)
+      expect(b.maxY).toBeCloseTo(6.45, 4)
+    }
+  })
+
   it('1U key — returns null (no stabilizer needed)', () => {
     const result = createMxBasicStabGeoms('mx-basic', { keyWidth: 1, keyHeight: 1 })
     expect(result).toBeNull()
@@ -161,12 +175,12 @@ describe('createMxBasicStabGeoms', () => {
 
 describe('createMxSpecStabGeoms', () => {
   it('2U key — returns non-null pair', () => {
-    const result = createMxSpecStabGeoms({ keyWidth: 2, keyHeight: 1 })
+    const result = createMxSpecStabGeoms('mx-spec', { keyWidth: 2, keyHeight: 1 })
     expect(result).not.toBeNull()
   })
 
   it('2U key — left and right pads are X-mirrors (symmetric about X=0)', () => {
-    const result = createMxSpecStabGeoms({ keyWidth: 2, keyHeight: 1 })
+    const result = createMxSpecStabGeoms('mx-spec', { keyWidth: 2, keyHeight: 1 })
     const [left, right] = result!
     const lb = bbox(left)
     const rb = bbox(right)
@@ -180,6 +194,31 @@ describe('createMxSpecStabGeoms', () => {
 // ---------------------------------------------------------------------------
 // stabilizer-cutouts: createAlpsStabGeoms
 // ---------------------------------------------------------------------------
+
+describe('createMxSpecStabGeoms – mx-spec-costar', () => {
+  const { union, subtract } = jscadModeling.booleans
+  const { measureArea } = jscadModeling.measurements
+  /** Slivers (mm²) left where JSCAD snaps points in a boolean: ~0.001 mm along an edge. */
+  const SNAP_AREA = 0.005
+
+  it.each([
+    [2, 1, 0],
+    [6.25, 1, 0],
+    [1, 2, 0],
+    [2, 1, 0.2],
+  ])('is the spec outline joined with the Costar slots (%su × %su, kerf %s)', (w, h, kerf) => {
+    const opts = { keyWidth: w, keyHeight: h, sizeAdjust: kerf }
+    const combined = union(...createMxSpecStabGeoms('mx-spec-costar', opts)!) as Geom2
+    const costar = union(...createMxBasicStabGeoms('costar', opts)!) as Geom2
+    const spec = union(...createMxSpecStabGeoms('mx-spec', opts)!) as Geom2
+
+    expect(measureArea(subtract(costar, combined))).toBeLessThan(SNAP_AREA)
+    // the spec's bottom notch is 0.0224 mm deeper than the slot; the slot's edge wins,
+    // because it holds the Costar insert
+    expect(measureArea(subtract(spec, combined))).toBeLessThan(2 * 3.048 * 0.0224 + SNAP_AREA)
+    expect(measureArea(subtract(combined, union(spec, costar)))).toBeLessThan(SNAP_AREA)
+  })
+})
 
 describe('createAlpsStabGeoms', () => {
   it('2U Alps AEK key — returns non-null pair with symmetric X centers', () => {

@@ -29,7 +29,8 @@ export interface SwitchCutoutOptions {
 /**
  * Create a rectangular (or rounded-rectangle) switch cutout geometry.
  * Used for: cherry-mx-basic, alps-skcm, alps-skcp, kailh-choc-cpg1350,
- * kailh-choc-cpg1232, custom-rectangle.
+ * kailh-choc-cpg1350-tight, kailh-choc-cpg1353, kailh-choc-cpg1232,
+ * gateron-low-profile, omron-b3g, custom-rectangle.
  */
 export function createRectangleSwitchGeom(opts: SwitchCutoutOptions): Geom2 {
   const { width, height, filletRadius = 0 } = opts

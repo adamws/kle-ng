@@ -58,6 +58,7 @@ import {
   ENCODER_CUTOUT_RADIUS,
   ENCODER_PCB_CUTOUT_SIZE,
 } from './jscad-cutouts'
+import { isMxRectStabType, isMxSpecStabType } from './plate-dimensions'
 
 /** Per-key `sm` (switch mount) value identifying an EC11 rotary encoder. */
 const ENCODER_SWITCH_MOUNT = 'rot_ec11'
@@ -1130,20 +1131,16 @@ export async function buildPlate(
 
       // Maker.js stab model (SVG/DXF)
       let stabModel: MakerJs.IModel | null
-      if (stabilizerType === 'mx-spec' || stabilizerType === 'mx-spec-narrow') {
+      if (isMxSpecStabType(stabilizerType)) {
         stabModel = createStabilizerMxSpecModel(
           makerjs,
+          stabilizerType,
           keyWidth,
           keyHeight,
           stabilizerFilletRadius,
           sizeAdjust,
-          stabilizerType === 'mx-spec-narrow',
         )
-      } else if (
-        stabilizerType === 'mx-basic' ||
-        stabilizerType === 'mx-bidirectional' ||
-        stabilizerType === 'mx-tight'
-      ) {
+      } else if (isMxRectStabType(stabilizerType)) {
         stabModel = createStabilizerMxBasicModel(
           makerjs,
           stabilizerType,

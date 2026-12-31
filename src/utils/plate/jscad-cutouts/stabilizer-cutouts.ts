@@ -13,7 +13,11 @@ import {
   getAlpsStabilizerSpacing,
   getMxBasicStabDimensions,
   getMxSpecLeftPadVertices,
+  isMxRectStabType,
+  isMxSpecStabType,
   ALPS_STAB,
+  type MxRectStabType,
+  type MxSpecStabType,
 } from '../plate-dimensions'
 
 const { rectangle, roundedRectangle, polygon } = jscadModeling.primitives
@@ -35,18 +39,18 @@ export interface StabCutoutOptions {
 }
 
 // ---------------------------------------------------------------------------
-// MX Basic / Tight / Bidirectional
+// MX Basic / Tight / Bidirectional, Costar
 // ---------------------------------------------------------------------------
 
 /**
- * Create Cherry MX basic/tight/bidirectional stabilizer geometries.
+ * Create Cherry MX basic/tight/bidirectional or Costar stabilizer geometries.
  *
  * Returns [leftGeom, rightGeom] where each pad is positioned relative to
  * key center at origin (including isVertical rotation). Returns null if key
  * is too small to need a stabilizer.
  */
 export function createMxBasicStabGeoms(
-  type: 'mx-basic' | 'mx-tight' | 'mx-bidirectional',
+  type: MxRectStabType,
   opts: StabCutoutOptions,
 ): [Geom2, Geom2] | null {
   const { keyWidth, keyHeight, filletRadius = 0, sizeAdjust = 0 } = opts
@@ -90,7 +94,7 @@ export function createMxBasicStabGeoms(
 }
 
 /**
- * Build script lines for a Cherry MX basic/tight/bidirectional stab pair.
+ * Build script lines for a Cherry MX basic/tight/bidirectional or Costar stab pair.
  *
  * @param varName - Base variable name (e.g. 'stab_0')
  * @param type - Stab type
@@ -102,7 +106,7 @@ export function createMxBasicStabGeoms(
  */
 export function buildMxBasicStabScript(
   varName: string,
-  type: 'mx-basic' | 'mx-tight' | 'mx-bidirectional',
+  type: MxRectStabType,
   opts: StabCutoutOptions,
   keyCenterX: number,
   keyCenterY: number,
@@ -184,16 +188,17 @@ export function buildMxBasicStabScript(
 /**
  * Create Cherry MX spec stabilizer geometries (left and right pads).
  *
- * Left pad is a 16-vertex polygon including wire channel going to x=+spacing.
+ * Left pad is a polygon including wire channel going to x=+spacing.
  * Right pad is the mirror (negate X + reverse winding).
  * Both pads are translated (left to -spacing, right to +spacing) and the
  * wire channels meet at x=0 when the pads are unioned.
  * isVertical rotation is applied before returning.
  */
 export function createMxSpecStabGeoms(
-  opts: StabCutoutOptions & { narrowChannel?: boolean },
+  type: MxSpecStabType,
+  opts: StabCutoutOptions,
 ): [Geom2, Geom2] | null {
-  const { keyWidth, keyHeight, sizeAdjust = 0, narrowChannel = false } = opts
+  const { keyWidth, keyHeight, sizeAdjust = 0 } = opts
   const isVertical = keyHeight > keyWidth
   const keySize = isVertical ? keyHeight : keyWidth
 
@@ -201,7 +206,7 @@ export function createMxSpecStabGeoms(
   if (spacing === null) return null
 
   const k = sizeAdjust / 2
-  const leftPts = getMxSpecLeftPadVertices(k, spacing, keySize, narrowChannel)
+  const leftPts = getMxSpecLeftPadVertices(k, spacing, keySize, type)
 
   // Mirror right pad: negate X gives CCW (mirroring reverses CW→CCW winding)
   const rightPts = leftPts.map(([x, y]) => [-x, y] as [number, number])
@@ -222,14 +227,15 @@ export function createMxSpecStabGeoms(
  */
 export function buildMxSpecStabScript(
   varName: string,
-  opts: StabCutoutOptions & { narrowChannel?: boolean },
+  type: MxSpecStabType,
+  opts: StabCutoutOptions,
   keyCenterX: number,
   keyCenterY: number,
   totalRotDeg: number,
   comment?: string,
   registry?: ScriptShapeRegistry,
 ): string[] | null {
-  const { keyWidth, keyHeight, sizeAdjust = 0, narrowChannel = false } = opts
+  const { keyWidth, keyHeight, sizeAdjust = 0 } = opts
   const isVertical = keyHeight > keyWidth
   const keySize = isVertical ? keyHeight : keyWidth
 
@@ -237,7 +243,7 @@ export function buildMxSpecStabScript(
   if (spacing === null) return null
 
   const k = sizeAdjust / 2
-  const leftPts = getMxSpecLeftPadVertices(k, spacing, keySize, narrowChannel)
+  const leftPts = getMxSpecLeftPadVertices(k, spacing, keySize, type)
   const rightPts = leftPts.map(([x, y]) => [-x, y] as [number, number])
 
   const rotDeg = (isVertical ? -90 : 0) + totalRotDeg
@@ -246,7 +252,7 @@ export function buildMxSpecStabScript(
   let leftShapeVar: string | undefined
   let rightShapeVar: string | undefined
   if (registry) {
-    const shapeKey = `mxspec:${fmt(k)}:${fmt(spacing)}:${narrowChannel}`
+    const shapeKey = `mxspec:${fmt(k)}:${fmt(spacing)}:${type}`
     leftShapeVar = registry.getOrCreate(
       `${shapeKey}:left`,
       'stab_left_pad',
@@ -409,25 +415,18 @@ export function buildAlpsStabScript(
 // Combined stab geom entry point
 // ---------------------------------------------------------------------------
 
-export type StabType =
-  | 'mx-basic'
-  | 'mx-tight'
-  | 'mx-bidirectional'
-  | 'mx-spec'
-  | 'mx-spec-narrow'
-  | 'alps-aek'
-  | 'alps-at101'
+export type StabType = MxRectStabType | MxSpecStabType | 'alps-aek' | 'alps-at101'
 
 /**
  * Create stab geoms for any stab type.
  * Returns [leftGeom, rightGeom] or null if key is too small.
  */
 export function createStabGeoms(type: StabType, opts: StabCutoutOptions): [Geom2, Geom2] | null {
-  if (type === 'mx-basic' || type === 'mx-tight' || type === 'mx-bidirectional') {
+  if (isMxRectStabType(type)) {
     return createMxBasicStabGeoms(type, opts)
   }
-  if (type === 'mx-spec' || type === 'mx-spec-narrow') {
-    return createMxSpecStabGeoms({ ...opts, narrowChannel: type === 'mx-spec-narrow' })
+  if (isMxSpecStabType(type)) {
+    return createMxSpecStabGeoms(type, opts)
   }
   if (type === 'alps-aek' || type === 'alps-at101') {
     return createAlpsStabGeoms(type, opts)
@@ -449,7 +448,7 @@ export function buildStabScript(
   comment?: string,
   registry?: ScriptShapeRegistry,
 ): string[] | null {
-  if (type === 'mx-basic' || type === 'mx-tight' || type === 'mx-bidirectional') {
+  if (isMxRectStabType(type)) {
     return buildMxBasicStabScript(
       varName,
       type,
@@ -461,10 +460,11 @@ export function buildStabScript(
       registry,
     )
   }
-  if (type === 'mx-spec' || type === 'mx-spec-narrow') {
+  if (isMxSpecStabType(type)) {
     return buildMxSpecStabScript(
       varName,
-      { ...opts, narrowChannel: type === 'mx-spec-narrow' },
+      type,
+      opts,
       keyCenterX,
       keyCenterY,
       totalRotDeg,

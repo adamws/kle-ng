@@ -42,7 +42,13 @@ Configure the shape and size of switch cutouts.
 
 - Cherry MX
 - Alps
-- Kailh Choc
+- Kailh Choc (V1, V2, Mini)
+- Gateron Low Profile 2.0/3.0
+- Omron B3G
+
+### Plates for Cherry and Costar Stabilizers {#cherry-costar-stabilizers}
+
+The **Cherry MX Spec + Costar** stabilizer cutout fits Cherry PCB mount, Cherry plate mount and Costar stabilizers, so you can choose the stabilizers after the plate is made. The Costar slot takes away part of the edge that Cherry plate mount stabilizers clip to, so they hold less firmly. If you already know which stabilizers you will use, pick their own cutout type instead.
 
 ### Fillet Radius
 
@@ -217,9 +223,9 @@ All sections and fields are optional — omitted fields fall back to defaults. H
 }
 ```
 
-**Switch types:** `"cherry-mx-basic"`, `"cherry-mx-openable"`, `"alps-skcm"`, `"alps-skcp"`, `"kailh-choc-cpg1350"`, `"kailh-choc-cpg1232"`, `"custom-rectangle"` (for custom-rectangle, add `"width"` and `"height"` fields inside `cutout`)
+**Switch types:** `"cherry-mx-basic"`, `"cherry-mx-openable"`, `"cherry-mx-alps-hybrid"`, `"alps-skcm"`, `"alps-skcp"`, `"kailh-choc-cpg1350"`, `"kailh-choc-cpg1350-tight"`, `"kailh-choc-cpg1353"`, `"kailh-choc-cpg1232"`, `"gateron-low-profile"`, `"omron-b3g"`, `"custom-rectangle"` (for custom-rectangle, add `"width"` and `"height"` fields inside `cutout`)
 
-**Stabilizer types:** `"mx-basic"`, `"mx-bidirectional"`, `"mx-tight"`, `"mx-spec"`, `"mx-spec-narrow"`, `"none"`
+**Stabilizer types:** `"mx-basic"`, `"mx-bidirectional"`, `"mx-tight"`, `"mx-spec"`, `"mx-spec-narrow"`, `"mx-spec-costar"`, `"costar"`, `"alps-aek"`, `"alps-at101"`, `"none"`
 
 **Outline types:** `"none"` (no outline), `"rectangular"` (axis-aligned with independent margins), `"tight"` (convex hull with single margin — use `"tightMargin"` instead of the four directional margins)
 

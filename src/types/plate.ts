@@ -12,7 +12,11 @@ export const CUTOUT_TYPE_VALUES = [
   'alps-skcm',
   'alps-skcp',
   'kailh-choc-cpg1350',
+  'kailh-choc-cpg1350-tight',
+  'kailh-choc-cpg1353',
   'kailh-choc-cpg1232',
+  'gateron-low-profile',
+  'omron-b3g',
   'custom-rectangle',
 ] as const
 export type CutoutType = (typeof CUTOUT_TYPE_VALUES)[number]
@@ -41,6 +45,8 @@ export const STABILIZER_TYPE_VALUES = [
   'mx-tight',
   'mx-spec',
   'mx-spec-narrow',
+  'mx-spec-costar',
+  'costar',
   'alps-aek',
   'alps-at101',
   'none',

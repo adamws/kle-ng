@@ -46,6 +46,10 @@ export const STAB_BACKSIDE_OVERHANGS: Record<StabType, StabBacksideOverhang> = {
   'mx-bidirectional': { left: 0, right: 0, top: 1.75, bottom: 1.75, symmetric: true },
   'mx-spec': { left: 0, right: 0, top: 1.31, bottom: 3, symmetric: true },
   'mx-spec-narrow': { left: 0, right: 0, top: 1.31, bottom: 3, symmetric: true },
+  // same pocket as mx-spec, whose cutout ends lower at the top and 0.02 mm deeper at the bottom
+  'mx-spec-costar': { left: 0, right: 0, top: 0.55, bottom: 3.02, symmetric: true },
+  // not validated against hardware yet
+  costar: { left: 0, right: 0, top: 0, bottom: 0, symmetric: false },
   // the slots sit below the switch centre; not validated against hardware yet
   'alps-aek': { left: 0, right: 0, top: 0, bottom: 0, symmetric: false },
   'alps-at101': { left: 0, right: 0, top: 0, bottom: 0, symmetric: false },

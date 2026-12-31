@@ -29,8 +29,8 @@
       <div class="help-content">
         <ul class="tips-list">
           <li>
-            <strong>Switch Cutouts</strong> - Select switch type (Cherry MX, Alps, Kailh Choc),
-            stabilizer style, fillet radius, and kerf compensation.
+            <strong>Switch Cutouts</strong> - Select switch type (Cherry MX, Alps, Kailh Choc,
+            Gateron Low Profile, Omron B3G), stabilizer style, fillet radius, and kerf compensation.
           </li>
           <li>
             <strong>Holes</strong> - Add corner mounting holes (requires outline) or custom holes at
