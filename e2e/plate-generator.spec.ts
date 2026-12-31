@@ -113,6 +113,27 @@ test.describe('Plate Generator', () => {
     await expect(page.locator('#backsideDepth input')).toHaveValue('3.5')
   })
 
+  test('warns about stabilizers unusual for the switch, and selects the right ones', async ({
+    page,
+  }) => {
+    const editor = new KeyboardEditorPage(page)
+    await editor.goto()
+    const canvas = new CanvasTestHelper(page)
+    await canvas.loadJsonLayout(JSON.stringify([['A', { w: 2 }, 'B']]))
+    const helper = new PlateGeneratorHelper(page)
+    await helper.expandSection()
+    await helper.generateAndWait()
+
+    const warning = page.locator(PG.STABILIZER_WARNING)
+    await expect(warning).toBeHidden()
+    await page.locator('#cutoutType').selectOption('kailh-choc-cpg1350')
+    await expect(warning).toContainText('no common keycap')
+
+    await page.locator(PG.STABILIZER_APPLY_BTN).click()
+    await expect(warning).toBeHidden()
+    await expect(page.locator('#stabilizerType')).toHaveValue('choc-v1-100')
+  })
+
   test('generates 3D preview when outline is enabled', async ({ page }) => {
     const editor = new KeyboardEditorPage(page)
     await editor.goto()

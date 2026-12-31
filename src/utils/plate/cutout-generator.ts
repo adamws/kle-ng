@@ -420,6 +420,12 @@ const cutoutGenerators: Record<string, CutoutGenerator> = {
   'omron-b3g': new OmronB3GCutout(),
 }
 
+/** An option's label without the size in brackets. */
+export function getOptionName(options: { value: string; label: string }[], value: string): string {
+  const label = options.find((option) => option.value === value)?.label ?? value
+  return label.replace(/ \([^)]*\)$/, '')
+}
+
 /**
  * Get cutout options for dropdown menus
  */

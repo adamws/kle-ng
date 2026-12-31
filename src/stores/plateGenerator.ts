@@ -8,6 +8,7 @@ import type {
 } from '@/types/plate'
 import {
   validateFilletRadius,
+  getMaxStabilizerFilletRadius,
   validateStabilizerFilletRadius,
   validateCustomCutoutDimension,
 } from '@/utils/plate/cutout-generator'
@@ -27,6 +28,7 @@ import {
   type KeySpacing,
 } from '@/utils/plate/switch-spacing'
 import { getSuggestedCutDepth } from '@/utils/plate/stabilizer-clearance'
+import { getStabilizerMismatch } from '@/utils/plate/stabilizer-compatibility'
 import { saveBlob } from '@/utils/download'
 import { createZip } from '@/utils/zip'
 
@@ -97,6 +99,12 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
   const suggestedSpacing = computed(() =>
     getSuggestedSpacing(settings.value.cutoutType, keySpacing.value),
   )
+
+  /** Set when the plate has cutouts for stabilizers that are not used with its switches. */
+  const stabilizerMismatch = computed(() => {
+    if (!generationState.value.result?.components?.stabilizers.length) return null
+    return getStabilizerMismatch(settings.value.cutoutType, settings.value.stabilizerType)
+  })
 
   /**
    * Set when the plate is too thick for its stabilizers and needs (deeper) clearance
@@ -469,6 +477,18 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
     if (generationState.value.result && !hasSettingsErrors()) generatePlate()
   }
 
+  /** Select stabilizers used with the switch; the settings watcher updates the plate. */
+  function applySuggestedStabilizer(): void {
+    if (!stabilizerMismatch.value) return
+    const type = stabilizerMismatch.value.suggested
+    settings.value.stabilizerType = type
+    // a radius above the limit of the new cutout would stop the plate from updating
+    settings.value.stabilizerFilletRadius = Math.min(
+      settings.value.stabilizerFilletRadius,
+      getMaxStabilizerFilletRadius(type),
+    )
+  }
+
   /** Deepen the back pockets as suggested; the settings watcher updates the plate. */
   function applySuggestedCutDepth(): void {
     if (suggestedCutDepth.value !== null) settings.value.backsideDepth = suggestedCutDepth.value
@@ -508,6 +528,8 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
     keySpacing,
     suggestedSpacing,
     applySuggestedSpacing,
+    stabilizerMismatch,
+    applySuggestedStabilizer,
     suggestedCutDepth,
     applySuggestedCutDepth,
     generatePlate,

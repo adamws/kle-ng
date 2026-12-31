@@ -7,6 +7,7 @@ import Plate3DPreview from './Plate3DPreview.vue'
 import PlateJscadPreview from './PlateJscadPreview.vue'
 import PlateCutDepthWarning from './PlateCutDepthWarning.vue'
 import PlateSpacingWarning from './PlateSpacingWarning.vue'
+import PlateStabilizerWarning from './PlateStabilizerWarning.vue'
 
 const plateStore = usePlateGeneratorStore()
 const { generationState } = storeToRefs(plateStore)
@@ -99,6 +100,7 @@ const hasJscad = computed(() => !!result.value?.jscadScript)
       <!-- Over the bottom of the preview, so they never resize it -->
       <div class="preview-notices" :class="`on-${activeTab}`">
         <PlateSpacingWarning />
+        <PlateStabilizerWarning />
         <PlateCutDepthWarning />
       </div>
     </template>
