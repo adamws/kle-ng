@@ -28,6 +28,7 @@ import { D } from '@/utils/decimal-math'
 import {
   positionCutout,
   getCutoutGenerator,
+  createLowProfileStabilizerModel,
   createStabilizerAlpsModel,
   createStabilizerMxBasicModel,
   createStabilizerMxSpecModel,
@@ -60,6 +61,7 @@ import {
   ENCODER_CUTOUT_RADIUS,
   ENCODER_PCB_CUTOUT_SIZE,
 } from './jscad-cutouts'
+import { isLowProfileStabType } from './low-profile-stabilizers'
 import { isMxRectStabType, isMxSpecStabType } from './plate-dimensions'
 
 /** Per-key `sm` (switch mount) value identifying an EC11 rotary encoder. */
@@ -1159,6 +1161,15 @@ export async function buildPlate(
           stabilizerFilletRadius,
           sizeAdjust,
         )
+      } else if (isLowProfileStabType(stabilizerType)) {
+        stabModel = createLowProfileStabilizerModel(
+          makerjs,
+          stabilizerType,
+          keyWidth,
+          keyHeight,
+          stabilizerFilletRadius,
+          sizeAdjust,
+        )
       } else {
         stabModel = createStabilizerAlpsModel(
           makerjs,
@@ -1189,13 +1200,13 @@ export async function buildPlate(
         filletRadius: stabilizerFilletRadius,
         sizeAdjust,
       }
-      const stabGeomPair = createStabGeoms(stabilizerType as StabType, stabOpts)
-      if (stabGeomPair) {
-        const [leftGeom, rightGeom] = stabGeomPair
-
-        const placedLeft = placeGeom2(leftGeom, stabKeyCenterX, stabKeyCenterY, totalStabRotation)
-        const placedRight = placeGeom2(rightGeom, stabKeyCenterX, stabKeyCenterY, totalStabRotation)
-        const stabGeom = jscadModeling.booleans.union(placedLeft, placedRight) as Geom2
+      const stabGeoms = createStabGeoms(stabilizerType as StabType, stabOpts)
+      if (stabGeoms) {
+        const stabGeom = jscadModeling.booleans.union(
+          ...stabGeoms.map((geom) =>
+            placeGeom2(geom, stabKeyCenterX, stabKeyCenterY, totalStabRotation),
+          ),
+        ) as Geom2
         const stabScriptLines = buildStabScript(
           stabilizerType as StabType,
           stabVarName,

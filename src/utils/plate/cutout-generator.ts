@@ -16,6 +16,12 @@ import type {
 import { getMakerJs } from '@/utils/makerjs-loader'
 import { D } from '@/utils/decimal-math'
 import {
+  getLowProfileMaxFilletRadius,
+  getLowProfileStabOutlines,
+  isLowProfileStabType,
+  type LowProfileStabType,
+} from './low-profile-stabilizers'
+import {
   getCherryMxStabilizerSpacing,
   getAlpsStabilizerSpacing,
   getMxBasicStabDimensions,
@@ -520,6 +526,7 @@ export function getMaxStabilizerFilletRadius(stabilizerType: StabilizerType): nu
   if (stabilizerType === 'mx-tight') return 3.375
   if (stabilizerType === 'costar') return 1.65
   if (stabilizerType === 'alps-aek' || stabilizerType === 'alps-at101') return 1.3
+  if (isLowProfileStabType(stabilizerType)) return getLowProfileMaxFilletRadius(stabilizerType)
   return 0
 }
 
@@ -641,6 +648,39 @@ export function getStabilizerOptions(): StabilizerOption[] {
       mount: 'plate',
       label: 'Alps AT101 (2.67mm x 5.21mm)',
       description: 'Alps specific for AT101 stabilizer sizes',
+    },
+    {
+      value: 'choc-v1-100',
+      mount: 'plate',
+      label: 'Kailh Choc V1 (100mm spacebar)',
+      description:
+        'Clips in from below the plate. For 2u to 2.75u, and 6.25u with 100mm between the stems, as for MBK keycaps',
+    },
+    {
+      value: 'choc-v1-76',
+      mount: 'plate',
+      label: 'Kailh Choc V1 (76mm spacebar)',
+      description:
+        'Clips in from below the plate. For 2u to 2.75u, and 6.25u with 76mm between the stems',
+    },
+    {
+      value: 'choc-v2-a',
+      mount: 'plate',
+      label: 'Kailh Choc V2 type A (6.06mm housing)',
+      description:
+        'Straight housings, wire slot open to the switch cutout. For 2u to 2.75u and 6.25u',
+    },
+    {
+      value: 'choc-v2-b',
+      mount: 'plate',
+      label: 'Kailh Choc V2 type B (5.95mm housing)',
+      description: 'Housings narrower at the wire, as sold by Keebio. For 2u to 2.75u and 6.25u',
+    },
+    {
+      value: 'gateron-lp',
+      mount: 'plate',
+      label: 'Gateron Low Profile (6mm x 12.5mm)',
+      description: 'For KS-57B stabilizers, 2u to 2.75u and 6.25u',
     },
     {
       value: 'none',
@@ -945,4 +985,45 @@ export async function positionCutout(
   ])
 
   return model
+}
+
+/**
+ * Create a low-profile stabilizer cutout model for a key: one or two closed outlines.
+ *
+ * @returns A maker.js model, or null when there is no such stabilizer for the key size
+ */
+export function createLowProfileStabilizerModel(
+  makerjs: typeof MakerJs,
+  stabilizerType: LowProfileStabType,
+  keyWidth: number,
+  keyHeight: number,
+  filletRadius: number,
+  sizeAdjust: number,
+): MakerJs.IModel | null {
+  const outlines = getLowProfileStabOutlines(
+    stabilizerType,
+    Math.max(keyWidth, keyHeight),
+    sizeAdjust,
+  )
+  if (!outlines) return null
+  const radius = Math.min(filletRadius, getLowProfileMaxFilletRadius(stabilizerType))
+
+  const models: Record<string, MakerJs.IModel> = {}
+  outlines.forEach((points, index) => {
+    const paths: Record<string, MakerJs.IPath> = {}
+    points.forEach((point, i) => {
+      paths[`line${i}`] = new makerjs.paths.Line(point, points[(i + 1) % points.length]!)
+    })
+    if (radius > 0) {
+      points.forEach((_, i) => {
+        const next = (i + 1) % points.length
+        const arc = makerjs.path.fillet(paths[`line${i}`]!, paths[`line${next}`]!, radius)
+        if (arc) paths[`fillet${i}`] = arc
+      })
+    }
+    models[`outline${index}`] = { paths }
+  })
+
+  const model: MakerJs.IModel = { models }
+  return keyHeight > keyWidth ? makerjs.model.rotate(model, -90) : model
 }

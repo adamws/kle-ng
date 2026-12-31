@@ -3,6 +3,7 @@ import { Key } from '@adamws/kle-serial'
 import DxfParser from 'dxf-json'
 import type { PolylineEntity } from 'dxf-json'
 import * as jscadModeling from '@jscad/modeling'
+import { LOW_PROFILE_STAB_TYPES } from '../low-profile-stabilizers'
 import { buildPlate, type PlateBuilderOptions } from '../plate-builder'
 import {
   createStabGeoms,
@@ -997,6 +998,7 @@ describe('Plate Builder – stabilizer clearance pockets', () => {
     'costar',
     'alps-aek',
     'alps-at101',
+    ...LOW_PROFILE_STAB_TYPES,
   ]
 
   const opts = (keyWidth: number, keyHeight: number) => ({
@@ -1071,8 +1073,8 @@ describe('Plate Builder – stabilizer clearance pockets', () => {
   )(
     'covers the %s stabilizer cutouts of a %su × %su key turned %s°',
     (type, keyWidth, keyHeight, rotationDeg) => {
-      const [left, right] = createStabGeoms(type, opts(keyWidth, keyHeight))!
-      const stab = placeGeom2(union(left, right) as Geom2, 0, 0, rotationDeg)
+      const geoms = createStabGeoms(type, opts(keyWidth, keyHeight))!
+      const stab = placeGeom2(union(...geoms) as Geom2, 0, 0, rotationDeg)
       const { footprint } = pocket(type, keyWidth, keyHeight, rotationDeg)
       expect(measureArea(subtract(stab, footprint))).toBeLessThan(1e-6)
     },

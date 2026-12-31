@@ -49,6 +49,11 @@ export const STABILIZER_TYPE_VALUES = [
   'costar',
   'alps-aek',
   'alps-at101',
+  'choc-v1-100',
+  'choc-v1-76',
+  'choc-v2-a',
+  'choc-v2-b',
+  'gateron-lp',
   'none',
 ] as const
 export type StabilizerType = (typeof STABILIZER_TYPE_VALUES)[number]

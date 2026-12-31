@@ -2,7 +2,7 @@
  * JSCAD stabilizer cutout generators.
  * No maker.js dependency.
  *
- * Each generator returns two Geom2 objects (left pad, right pad) positioned
+ * Each generator returns Geom2 objects (left pad and right pad, or one piece) positioned
  * relative to the key center at the origin (with isVertical rotation applied).
  * Callers use placeGeom2() to apply total rotation and key-center translation.
  */
@@ -19,6 +19,14 @@ import {
   type MxRectStabType,
   type MxSpecStabType,
 } from '../plate-dimensions'
+import {
+  getLowProfileMaxFilletRadius,
+  getLowProfileStabOutlines,
+  isLowProfileStabType,
+  roundCorners,
+  type LowProfileStabType,
+  type Point,
+} from '../low-profile-stabilizers'
 
 const { rectangle, roundedRectangle, polygon } = jscadModeling.primitives
 const { translate, rotateZ } = jscadModeling.transforms
@@ -412,16 +420,73 @@ export function buildAlpsStabScript(
 }
 
 // ---------------------------------------------------------------------------
+// Low profile: Kailh Choc V1 and V2, Gateron
+// ---------------------------------------------------------------------------
+
+/** Outlines of a low-profile stabilizer with rounded corners, for a wide key. */
+function lowProfileOutlines(type: LowProfileStabType, opts: StabCutoutOptions): Point[][] | null {
+  const { keyWidth, keyHeight, filletRadius = 0, sizeAdjust = 0 } = opts
+  const outlines = getLowProfileStabOutlines(type, Math.max(keyWidth, keyHeight), sizeAdjust)
+  if (!outlines) return null
+  const radius = Math.min(filletRadius, getLowProfileMaxFilletRadius(type))
+  return outlines.map((points) => roundCorners(points, radius))
+}
+
+/** Create low-profile stabilizer geometries: a left and a right one, or one piece. */
+export function createLowProfileStabGeoms(
+  type: LowProfileStabType,
+  opts: StabCutoutOptions,
+): Geom2[] | null {
+  const outlines = lowProfileOutlines(type, opts)
+  if (!outlines) return null
+  const turn = stabVerticalTurnDeg(opts) * (Math.PI / 180)
+  return outlines.map((points) => {
+    const geom = polygon({ points }) as Geom2
+    return turn !== 0 ? (rotateZ(turn, geom) as Geom2) : geom
+  })
+}
+
+/** Build script lines for a low-profile stabilizer. */
+export function buildLowProfileStabScript(
+  varName: string,
+  type: LowProfileStabType,
+  opts: StabCutoutOptions,
+  keyCenterX: number,
+  keyCenterY: number,
+  totalRotDeg: number,
+  comment?: string,
+  registry?: ScriptShapeRegistry,
+): string[] | null {
+  const outlines = lowProfileOutlines(type, opts)
+  if (!outlines) return null
+
+  const polygons = outlines.map((points) => `polygon({ points: ${formatPoints(points)} })`)
+  let expr = polygons.length > 1 ? `union(${polygons.join(', ')})` : polygons[0]!
+  // the outlines hold everything the shape depends on
+  if (registry) expr = registry.getOrCreate(`lowprofile:${expr}`, 'stab_shape', expr)
+
+  const rotDeg = stabVerticalTurnDeg(opts) + totalRotDeg
+  // more digits than fmt() keeps: 0.001 rad moves the end of a 6.25U stabilizer by 0.05 mm
+  if (rotDeg !== 0) expr = `rotateZ(${(rotDeg * (Math.PI / 180)).toFixed(6)}, ${expr})`
+  if (keyCenterX !== 0 || keyCenterY !== 0) {
+    expr = `translate(${fmtVec2(keyCenterX, keyCenterY)}, ${expr})`
+  }
+  return [`const ${varName} = ${expr}${comment ? `  // ${comment}` : ''}`]
+}
+
+// ---------------------------------------------------------------------------
 // Combined stab geom entry point
 // ---------------------------------------------------------------------------
 
-export type StabType = MxRectStabType | MxSpecStabType | 'alps-aek' | 'alps-at101'
+export type StabType =
+  MxRectStabType | MxSpecStabType | LowProfileStabType | 'alps-aek' | 'alps-at101'
 
 /**
  * Create stab geoms for any stab type.
- * Returns [leftGeom, rightGeom] or null if key is too small.
+ * Returns the left and right geoms, or a single one when they are joined; null if
+ * the key needs no stabilizer.
  */
-export function createStabGeoms(type: StabType, opts: StabCutoutOptions): [Geom2, Geom2] | null {
+export function createStabGeoms(type: StabType, opts: StabCutoutOptions): Geom2[] | null {
   if (isMxRectStabType(type)) {
     return createMxBasicStabGeoms(type, opts)
   }
@@ -430,6 +495,9 @@ export function createStabGeoms(type: StabType, opts: StabCutoutOptions): [Geom2
   }
   if (type === 'alps-aek' || type === 'alps-at101') {
     return createAlpsStabGeoms(type, opts)
+  }
+  if (isLowProfileStabType(type)) {
+    return createLowProfileStabGeoms(type, opts)
   }
   return null
 }
@@ -474,6 +542,18 @@ export function buildStabScript(
   }
   if (type === 'alps-aek' || type === 'alps-at101') {
     return buildAlpsStabScript(
+      varName,
+      type,
+      opts,
+      keyCenterX,
+      keyCenterY,
+      totalRotDeg,
+      comment,
+      registry,
+    )
+  }
+  if (isLowProfileStabType(type)) {
+    return buildLowProfileStabScript(
       varName,
       type,
       opts,

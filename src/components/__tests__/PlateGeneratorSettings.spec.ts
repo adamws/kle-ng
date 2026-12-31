@@ -1,3 +1,4 @@
+import { LOW_PROFILE_STAB_TYPES } from '@/utils/plate/low-profile-stabilizers'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -45,7 +46,10 @@ describe('PlateGeneratorSettings', () => {
       expect(groups).toEqual([
         { label: 'PCB mount', values: ['mx-basic', 'mx-bidirectional', 'mx-tight'] },
         { label: 'PCB or plate mount', values: ['mx-spec', 'mx-spec-narrow', 'mx-spec-costar'] },
-        { label: 'Plate mount', values: ['costar', 'alps-aek', 'alps-at101'] },
+        {
+          label: 'Plate mount',
+          values: ['costar', 'alps-aek', 'alps-at101', ...LOW_PROFILE_STAB_TYPES],
+        },
       ])
       expect(wrapper.findAll('#stabilizerType > option').map((o) => o.text())).toEqual(['None'])
     })

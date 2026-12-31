@@ -73,11 +73,14 @@ describe('validatePlateSettingsJson', () => {
       }
     })
 
-    it.each(['costar', 'mx-spec-costar'])('accepts the %s stabilizerType', (stabilizerType) => {
-      expect(validatePlateSettingsJson(JSON.stringify({ cutout: { stabilizerType } })).valid).toBe(
-        true,
-      )
-    })
+    it.each(['costar', 'mx-spec-costar', 'choc-v1-76', 'gateron-lp'])(
+      'accepts the %s stabilizerType',
+      (stabilizerType) => {
+        expect(
+          validatePlateSettingsJson(JSON.stringify({ cutout: { stabilizerType } })).valid,
+        ).toBe(true)
+      },
+    )
 
     it('rejects invalid stabilizerType', () => {
       expect(

@@ -54,6 +54,15 @@ export const STAB_BACKSIDE_OVERHANGS: Record<StabType, StabBacksideOverhang> = {
   // the slots sit below the switch centre; not validated against hardware yet
   'alps-aek': { left: 0, right: 0, top: 0, bottom: 0, symmetric: false },
   'alps-at101': { left: 0, right: 0, top: 0, bottom: 0, symmetric: false },
+  // Kailh's drawing BSPG1350-WD003: the flange reaches 3.65 mm to the sides of the stem and
+  // 3.46 below it, the hook for the wire 9.34 above it, plus some play
+  'choc-v1-100': { left: 0.75, right: 0.75, top: 1.15, bottom: 0.65, symmetric: false },
+  'choc-v1-76': { left: 0.75, right: 0.75, top: 1.15, bottom: 0.65, symmetric: false },
+  // Choc V2: the size of the housings behind the plate is not known, so no clearance is added
+  'choc-v2-a': { left: 0, right: 0, top: 0, bottom: 0, symmetric: false },
+  'choc-v2-b': { left: 0, right: 0, top: 0, bottom: 0, symmetric: false },
+  // The datasheet's section: the clip reaches 6 mm above the stem, the wire's arm 9.7 below
+  'gateron-lp': { left: 0.5, right: 0.5, top: 0.85, bottom: 2.225, symmetric: false },
 }
 
 /**
@@ -183,14 +192,14 @@ export function createStabBacksideCut(
   opts: StabCutoutOptions,
   registry?: ScriptShapeRegistry,
 ): BacksideCut3D | null {
-  const pair = createStabGeoms(type, opts)
-  if (!pair) return null
+  const geoms = createStabGeoms(type, opts)
+  if (!geoms) return null
   const { union } = jscadModeling.booleans
   const { rotateZ } = jscadModeling.transforms
   const { measureBoundingBox } = jscadModeling.measurements
 
   const turnDeg = stabVerticalTurnDeg(opts)
-  const localPair = union(...pair) as Geom2
+  const localPair = union(...geoms) as Geom2
   const stabFrame =
     turnDeg !== 0 ? (rotateZ((-turnDeg * Math.PI) / 180, localPair) as Geom2) : localPair
   const [[minX, minY], [maxX, maxY]] = measureBoundingBox(stabFrame) as [number[], number[]]
