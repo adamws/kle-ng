@@ -7,6 +7,7 @@ import type {
   BacksideFeature,
 } from '@/types/plate'
 import {
+  getCutoutGenerator,
   validateFilletRadius,
   getMaxStabilizerFilletRadius,
   validateStabilizerFilletRadius,
@@ -393,7 +394,21 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
         localStorage.removeItem(STORAGE_KEY)
         return
       }
-      settings.value = deserializePlateSettings(result.json, defaultSettings)
+      const loaded = deserializePlateSettings(result.json, defaultSettings)
+      // larger radii used to be allowed, and would stop the plate from generating
+      loaded.filletRadius = Math.min(
+        loaded.filletRadius,
+        getCutoutGenerator(
+          loaded.cutoutType,
+          loaded.customCutoutWidth,
+          loaded.customCutoutHeight,
+        ).getMaxFilletRadius(loaded.sizeAdjust),
+      )
+      loaded.stabilizerFilletRadius = Math.min(
+        loaded.stabilizerFilletRadius,
+        getMaxStabilizerFilletRadius(loaded.stabilizerType, loaded.sizeAdjust),
+      )
+      settings.value = loaded
     } catch (error) {
       console.warn('Failed to load plate settings:', error)
     }
@@ -435,8 +450,9 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
     const s = settings.value
     const cw = s.customCutoutWidth
     const ch = s.customCutoutHeight
-    if (validateFilletRadius(s.cutoutType, s.filletRadius, cw, ch)) return true
-    if (validateStabilizerFilletRadius(s.stabilizerType, s.stabilizerFilletRadius)) return true
+    if (validateFilletRadius(s.cutoutType, s.filletRadius, cw, ch, s.sizeAdjust)) return true
+    if (validateStabilizerFilletRadius(s.stabilizerType, s.stabilizerFilletRadius, s.sizeAdjust))
+      return true
     if (s.cutoutType === 'custom-rectangle') {
       if (validateCustomCutoutDimension(cw, 'width')) return true
       if (validateCustomCutoutDimension(ch, 'height')) return true
@@ -485,7 +501,7 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
     // a radius above the limit of the new cutout would stop the plate from updating
     settings.value.stabilizerFilletRadius = Math.min(
       settings.value.stabilizerFilletRadius,
-      getMaxStabilizerFilletRadius(type),
+      getMaxStabilizerFilletRadius(type, settings.value.sizeAdjust),
     )
   }
 

@@ -62,16 +62,16 @@ const filletError = computed(() =>
     settings.value.filletRadius,
     settings.value.customCutoutWidth,
     settings.value.customCutoutHeight,
+    settings.value.sizeAdjust,
   ),
 )
 
-const maxFilletRadius = computed(
-  () =>
-    getCutoutGenerator(
-      settings.value.cutoutType,
-      settings.value.customCutoutWidth,
-      settings.value.customCutoutHeight,
-    ).maxFilletRadius,
+const maxFilletRadius = computed(() =>
+  getCutoutGenerator(
+    settings.value.cutoutType,
+    settings.value.customCutoutWidth,
+    settings.value.customCutoutHeight,
+  ).getMaxFilletRadius(settings.value.sizeAdjust),
 )
 
 const filletInputClass = computed(() =>
@@ -83,11 +83,12 @@ const stabilizerFilletError = computed(() =>
   validateStabilizerFilletRadius(
     settings.value.stabilizerType,
     settings.value.stabilizerFilletRadius,
+    settings.value.sizeAdjust,
   ),
 )
 
 const maxStabilizerFilletRadius = computed(() =>
-  getMaxStabilizerFilletRadius(settings.value.stabilizerType),
+  getMaxStabilizerFilletRadius(settings.value.stabilizerType, settings.value.sizeAdjust),
 )
 
 const stabilizerFilletInputClass = computed(() =>

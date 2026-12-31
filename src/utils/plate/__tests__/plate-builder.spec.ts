@@ -3,6 +3,7 @@ import { Key } from '@adamws/kle-serial'
 import DxfParser from 'dxf-json'
 import type { PolylineEntity } from 'dxf-json'
 import * as jscadModeling from '@jscad/modeling'
+import { getMaxStabilizerFilletRadius } from '../cutout-generator'
 import { LOW_PROFILE_STAB_TYPES } from '../low-profile-stabilizers'
 import { buildPlate, type PlateBuilderOptions } from '../plate-builder'
 import {
@@ -1118,9 +1119,26 @@ describe('Plate Builder – Costar stabilizers', () => {
     expect(e.minY).toBeCloseTo(-7.65, 3)
   })
 
+  // a polyline vertex with a bulge (group code 42) starts an arc
+  const arcs = (dxf: string) => [...dxf.matchAll(/^ *42\r?\n-?[\d.]+\r?$/gm)].length
+
+  it.each([
+    ['mx-spec', 2],
+    ['mx-spec', 6.25],
+    ['mx-spec-narrow', 2],
+  ] as const)(
+    'fillets every corner of %s at its largest radius on a %su key',
+    async (type, width) => {
+      const { dxfContent } = await build(
+        { width },
+        { stabilizerType: type, stabilizerFilletRadius: getMaxStabilizerFilletRadius(type) },
+      )
+      // per side: the housing's 16 corners less the two where the channels meet
+      expect(arcs(dxfContent)).toBe(2 * 14)
+    },
+  )
+
   it('joins the slots with the Cherry MX spec outline, filleting every corner', async () => {
-    // a polyline vertex with a bulge (group code 42) starts an arc
-    const arcs = (dxf: string) => [...dxf.matchAll(/^ *42\r?\n-?[\d.]+\r?$/gm)].length
     const sharp = await build({ width: 2 }, { stabilizerType: 'mx-spec-costar' })
     const e = dxfExtent(sharp.dxfContent)
     expect(e.maxX).toBeCloseTo(11.938 + 4.191, 3)

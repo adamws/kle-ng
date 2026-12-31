@@ -291,7 +291,7 @@ The Openable cutout is a 14x14mm base with 4 symmetrical notches on the left and
 - Notch width: 0.8mm (extends outward from each side edge)
 - Notch height: 3.1mm
 - Notch center offset: 4.45mm from cutout center (8.9mm between top and bottom notch centers)
-- Max fillet radius: 0.4mm (limited by notch width)
+- Max fillet radius: 0.4mm (half of the notch width, which kerf compensation reduces)
 
 **Cherry MX/Alps Hybrid:**
 
@@ -354,17 +354,17 @@ Implementation notes:
 
 **Stabilizer types:**
 
-- **MX Basic** — Simple 7mm x 15mm rectangular cutout pair. Unidirectional, matching stabilizer orientation required. Max fillet radius: 3.5mm.
+- **MX Basic** — Simple 7mm x 15mm rectangular cutout pair. Unidirectional, matching stabilizer orientation required.
 - **MX Bidirectional** — Simple 7mm x 18mm rectangular cutout pair. Supports both stabilizer orientations.
-- **MX Tight** — Simple 6.75mm x 14mm rectangular cutout pair, may not fit with third party stabilizers. Max fillet radius: 3.375mm.
-- **MX Spec** — Spec-accurate Cherry MX stabilizer with side notches and wire channel geometry. Max fillet radius: 0.4mm.
+- **MX Tight** — Simple 6.75mm x 14mm rectangular cutout pair, may not fit with third party stabilizers.
+- **MX Spec** — Spec-accurate Cherry MX stabilizer with side notches and wire channel geometry.
 - **MX Spec Narrow** — Same as MX Spec but with a narrower wire channel, provides more stable switch placement.
-- **MX Spec + Costar** — MX Spec outline joined with the Costar slot: a 3.3mm x 0.76mm notch at the top of each housing, and a 3.3mm wide bottom notch ending at the slot's edge. Fits both stabilizer families, but Cherry plate mount stabilizers lose part of the edge they clip to. Max fillet radius: 0.38mm.
-- **Costar** — Simple 3.3mm x 14.2mm rectangular cutout pair at the Cherry MX spacing, for Costar plate-mounted stabilizers. Max fillet radius: 1.65mm.
-- **Choc V1** (100mm and 76mm spacebar) — Separate stepped holes, 6.3mm wide with a 3.6mm neck. Max fillet radius: 0.65mm.
-- **Choc V2 type A** — 6.06mm housings joined by a wire slot that opens into the switch cutout, as only 0.14mm of plate would be left between them. Max fillet radius: 0.45mm.
-- **Choc V2 type B** — 5.95mm housings, 4.55mm at the wire, joined by a 1.4mm wire slot. Max fillet radius: 0.33mm.
-- **Gateron Low Profile** — 6mm x 12.5mm housings with a clip notch, joined by a 2.5mm wire slot through the switch cutout. Max fillet radius: 0.55mm.
+- **MX Spec + Costar** — MX Spec outline joined with the Costar slot: a 3.3mm x 0.76mm notch at the top of each housing, and a 3.3mm wide bottom notch ending at the slot's edge. Fits both stabilizer families, but Cherry plate mount stabilizers lose part of the edge they clip to.
+- **Costar** — Simple 3.3mm x 14.2mm rectangular cutout pair at the Cherry MX spacing, for Costar plate-mounted stabilizers.
+- **Choc V1** (100mm and 76mm spacebar) — Separate stepped holes, 6.3mm wide with a 3.6mm neck.
+- **Choc V2 type A** — 6.06mm housings joined by a wire slot that opens into the switch cutout, as only 0.14mm of plate would be left between them.
+- **Choc V2 type B** — 5.95mm housings, 4.55mm at the wire, joined by a 1.4mm wire slot.
+- **Gateron Low Profile** — 6mm x 12.5mm housings with a clip notch, joined by a 2.5mm wire slot through the switch cutout.
 - **None** — No stabilizer cutouts.
 
 Sources of the low-profile outlines:
@@ -434,8 +434,11 @@ and are negated internally for maker.js (counter-clockwise positive).
 
 **Validation functions:**
 
-- `validateFilletRadius()` — Ensures radius does not exceed `min(width, height) / 2`.
-- `validateStabilizerFilletRadius()` — Checks against the per-type maximum.
+- `validateFilletRadius()` — Checks against `getMaxFilletRadius()` of the switch cutout.
+- `validateStabilizerFilletRadius()` — Checks against `getMaxStabilizerFilletRadius()`.
+
+Both limits are half of the shortest edge between two corners, measured on the outline after kerf compensation (`plate/corner-radius.ts`). For the MX Spec and low-profile outlines they are rounded down to 0.01mm. Neither maker.js nor JSCAD rounds corners that use up a whole edge: maker.js leaves one sharp, and JSCAD throws. Every generator therefore draws at most `fitCornerRadius()`, 0.001mm below half of the edge. `corner-radius.spec.ts` builds each cutout type at its limit with several kerf values. Radii saved under a higher limit are lowered when the settings load.
+
 - `validateCustomCutoutDimension()` — Validates custom width/height are between 0 and 50mm.
 
 **Size adjustment (kerf compensation):**

@@ -16,6 +16,12 @@ import type {
 import { getMakerJs } from '@/utils/makerjs-loader'
 import { D } from '@/utils/decimal-math'
 import {
+  fitCornerRadius,
+  maxCornerRadius,
+  maxCornerRadiusRounded,
+  shortestEdge,
+} from './corner-radius'
+import {
   getLowProfileMaxFilletRadius,
   getLowProfileStabOutlines,
   isLowProfileStabType,
@@ -26,6 +32,11 @@ import {
   getAlpsStabilizerSpacing,
   getMxBasicStabDimensions,
   getMxSpecLeftPadVertices,
+  getOpenableNotchWidth,
+  isMxRectStabType,
+  isMxSpecOpenEdge,
+  isMxSpecStabType,
+  ALPS_STAB,
   type MxRectStabType,
   type MxSpecStabType,
 } from './plate-dimensions'
@@ -38,8 +49,8 @@ export interface CutoutGenerator {
   width: number
   /** Height of the cutout in mm */
   height: number
-  /** Maximum allowed fillet radius (min(width, height) / 2) */
-  maxFilletRadius: number
+  /** Maximum allowed fillet radius: half of the shortest edge, after kerf compensation */
+  getMaxFilletRadius(sizeAdjust?: number): number
   /** Create the cutout model centered at origin */
   createModel(makerjs: typeof MakerJs, filletRadius: number, sizeAdjust?: number): MakerJs.IModel
 }
@@ -48,8 +59,8 @@ abstract class RectangleCutout implements CutoutGenerator {
   abstract readonly width: number
   abstract readonly height: number
 
-  get maxFilletRadius(): number {
-    return Math.min(this.width, this.height) / 2
+  getMaxFilletRadius(sizeAdjust: number = 0): number {
+    return maxCornerRadius(D.sub(Math.min(this.width, this.height), sizeAdjust))
   }
 
   createModel(
@@ -60,7 +71,8 @@ abstract class RectangleCutout implements CutoutGenerator {
     const w = this.width - sizeAdjust
     const h = this.height - sizeAdjust
     if (filletRadius > 0) {
-      return new makerjs.models.RoundRectangle(w, h, filletRadius)
+      const radius = fitCornerRadius(filletRadius, Math.min(w, h))
+      return new makerjs.models.RoundRectangle(w, h, radius)
     }
     return new makerjs.models.Rectangle(w, h)
   }
@@ -80,18 +92,16 @@ export class CherryMxBasicCutout extends RectangleCutout {
  * - Position: 4.45mm from center (notch centers are 8.9mm apart)
  *
  * The notches allow the switch top to be opened without desoldering.
- * Max fillet radius is 0.4mm (limited by the 0.8mm notch width).
+ * The notch width limits the fillet radius: 0.4mm, less with kerf compensation.
  */
 export class CherryMxOpenableCutout implements CutoutGenerator {
   readonly width = 14
   readonly height = 14
-  readonly notchWidth = 0.8
   readonly notchHeight = 3.1
   readonly notchOffset = 4.45 // Distance from center to notch center
 
-  get maxFilletRadius(): number {
-    // Limited by the smallest feature (notch width)
-    return this.notchWidth / 2
+  getMaxFilletRadius(sizeAdjust: number = 0): number {
+    return maxCornerRadius(getOpenableNotchWidth(sizeAdjust))
   }
 
   createModel(
@@ -111,7 +121,7 @@ export class CherryMxOpenableCutout implements CutoutGenerator {
     const centerY = D.div(h, 2)
 
     // Notch dimensions with size adjustment
-    const notchW = D.sub(this.notchWidth, k) // Only subtract once (extends outward)
+    const notchW = getOpenableNotchWidth(sizeAdjust)
     const notchHalfH = D.sub(D.div(this.notchHeight, 2), k)
 
     // Notch Y positions (relative to rectangle with bottom-left at origin)
@@ -179,7 +189,7 @@ export class CherryMxOpenableCutout implements CutoutGenerator {
 
     // Apply fillets to corners if requested
     if (filletRadius > 0) {
-      const f = Math.min(filletRadius, this.maxFilletRadius)
+      const f = fitCornerRadius(filletRadius, notchW)
       const paths = model.paths!
 
       // Corner fillets for main rectangle corners
@@ -256,12 +266,12 @@ export class CherryMxAlpsHybridCutout implements CutoutGenerator {
   readonly width = this.alpsWidth // 15.5
   readonly height = this.cherryHeight // 14
 
-  get maxFilletRadius(): number {
-    // Smallest protrusion is the Cherry overhang (0.6mm) shared by two corners.
+  getMaxFilletRadius(): number {
+    // Smallest protrusion is the Cherry overhang (0.6mm) shared by two corners; kerf
+    // compensation doesn't change it (see createModel).
     // Use decimal math so the result is exactly 0.3 rather than a float artifact
     // (0.2999999999999998), which would both display poorly and wrongly reject 0.3.
-    const verticalProtrusion = D.div(D.sub(this.cherryHeight, this.alpsHeight), 2) // 0.6
-    return D.div(verticalProtrusion, 2) // 0.3
+    return maxCornerRadius(D.div(D.sub(this.cherryHeight, this.alpsHeight), 2)) // 0.3
   }
 
   createModel(
@@ -315,7 +325,7 @@ export class CherryMxAlpsHybridCutout implements CutoutGenerator {
     }
 
     if (filletRadius > 0) {
-      const f = Math.min(filletRadius, this.maxFilletRadius)
+      const f = fitCornerRadius(filletRadius, yInset)
       const paths = model.paths!
       const cornerPairs: [string, string, string][] = [
         ['e1', 'e2', 'fillet_2'],
@@ -505,35 +515,45 @@ export function validateFilletRadius(
   radius: number,
   customWidth?: number,
   customHeight?: number,
+  sizeAdjust: number = 0,
 ): string | null {
   if (radius < 0) {
     return 'Fillet radius cannot be negative.'
   }
   const generator = getCutoutGenerator(cutoutType, customWidth, customHeight)
-  if (radius > generator.maxFilletRadius) {
-    return `Fillet radius cannot exceed ${D.format(generator.maxFilletRadius)}mm (half of the smallest cutout dimension).`
+  const maxRadius = generator.getMaxFilletRadius(sizeAdjust)
+  if (radius > maxRadius) {
+    return `Fillet radius cannot exceed ${D.format(maxRadius)}mm (half of the smallest cutout dimension).`
   }
   return null
 }
 
 /**
- * Get the maximum allowed stabilizer fillet radius for a given stabilizer type.
- * - mx-basic: 3.5mm (min(7, 15) / 2)
- * - mx-spec: 0.4mm (limited by the smallest feature — the cross-mount notch)
- * - mx-spec-costar: 0.38mm (half of the 0.76mm deep Costar notch at the top)
- * - costar: 1.65mm (min(3.3, 14.2) / 2)
- * - alps-aek: 1.3mm (min(2.67, 5.21) / 2)
- * - none: 0 (no stabilizer)
+ * Get the maximum allowed stabilizer fillet radius for a given stabilizer type: half of the
+ * shortest edge of its cutout on any key size, after kerf compensation. 0 without stabilizers.
  */
-export function getMaxStabilizerFilletRadius(stabilizerType: StabilizerType): number {
-  if (stabilizerType === 'mx-spec-costar') return 0.38
-  if (stabilizerType === 'mx-spec' || stabilizerType === 'mx-spec-narrow') return 0.4
-  if (stabilizerType === 'mx-basic' || stabilizerType === 'mx-bidirectional') return 3.5
-  if (stabilizerType === 'mx-tight') return 3.375
-  if (stabilizerType === 'costar') return 1.65
-  if (stabilizerType === 'alps-aek' || stabilizerType === 'alps-at101') return 1.3
-  if (isLowProfileStabType(stabilizerType)) return getLowProfileMaxFilletRadius(stabilizerType)
-  return 0
+export function getMaxStabilizerFilletRadius(
+  stabilizerType: StabilizerType,
+  sizeAdjust: number = 0,
+): number {
+  if (stabilizerType === 'none') return 0
+  if (isLowProfileStabType(stabilizerType))
+    return getLowProfileMaxFilletRadius(stabilizerType, sizeAdjust)
+  if (isMxSpecStabType(stabilizerType)) {
+    // the wire channel is narrower from 3U, see getMxSpecLeftPadVertices
+    const edges = [2, 3].map((keySize) => {
+      const spacing = getCherryMxStabilizerSpacing(keySize)!
+      return shortestEdge(
+        getMxSpecLeftPadVertices(sizeAdjust / 2, spacing, keySize, stabilizerType),
+        (from, to) => !isMxSpecOpenEdge(spacing, from, to),
+      )
+    })
+    return maxCornerRadiusRounded(Math.min(...edges))
+  }
+  const { width, height } = isMxRectStabType(stabilizerType)
+    ? getMxBasicStabDimensions(stabilizerType)
+    : ALPS_STAB
+  return maxCornerRadius(D.sub(Math.min(width, height), sizeAdjust))
 }
 
 /**
@@ -543,12 +563,13 @@ export function getMaxStabilizerFilletRadius(stabilizerType: StabilizerType): nu
 export function validateStabilizerFilletRadius(
   stabilizerType: StabilizerType,
   radius: number,
+  sizeAdjust: number = 0,
 ): string | null {
   if (stabilizerType === 'none') return null
   if (radius < 0) {
     return 'Stabilizer fillet radius cannot be negative.'
   }
-  const maxRadius = getMaxStabilizerFilletRadius(stabilizerType)
+  const maxRadius = getMaxStabilizerFilletRadius(stabilizerType, sizeAdjust)
   if (radius > maxRadius) {
     return `Stabilizer fillet radius cannot exceed ${maxRadius}mm for this stabilizer type.`
   }
@@ -737,13 +758,10 @@ export function createStabilizerMxBasicModel(
     moveYBase,
   } = getMxBasicStabDimensions(stabilizerType)
 
-  // Clamp fillet radius to max for stabilizer dimensions
-  const maxFillet = D.div(D.min(stabWidth, stabHeight), 2)
-  const clampedFillet = D.min(filletRadius, maxFillet)
-
   // Adjusted dimensions after size adjustment (kerf: total width, halve for per-side)
   const w = D.sub(stabWidth, sizeAdjust)
   const h = D.sub(stabHeight, sizeAdjust)
+  const clampedFillet = fitCornerRadius(filletRadius, Math.min(w, h))
 
   // Create a single stabilizer cutout rectangle positioned at the given x offset.
   // Uses a single move() call because makerjs.model.move SETS the origin (not additive).
@@ -822,9 +840,8 @@ export function createStabilizerMxSpecModel(
   const points = getMxSpecLeftPadVertices(sizeAdjust / 2, spacing, keySize, stabilizerType)
 
   // The channel's far end stays open: there the left and right cutouts meet.
-  // It is the only edge at x = spacing.
-  const openEdge = points.findIndex(
-    ([x], i) => x === spacing && points[(i + 1) % points.length]![0] === spacing,
+  const openEdge = points.findIndex((point, i) =>
+    isMxSpecOpenEdge(spacing, point, points[(i + 1) % points.length]!),
   )
   // Start past the open edge, so that consecutive lines always share a corner
   const outline = [...points.slice(openEdge + 1), ...points.slice(0, openEdge + 1)]
@@ -839,7 +856,8 @@ export function createStabilizerMxSpecModel(
 
   // Apply fillets to all corners
   if (filletRadius > 0) {
-    const f = Math.min(filletRadius, getMaxStabilizerFilletRadius(stabilizerType))
+    const edge = shortestEdge(points, (from, to) => !isMxSpecOpenEdge(spacing, from, to))
+    const f = fitCornerRadius(filletRadius, edge)
     for (const cutout of [leftCutout, rightCutout]) {
       const cutoutPaths = cutout.paths!
       for (let i = 0; i < outline.length - 2; i++) {
@@ -888,16 +906,12 @@ export function createStabilizerAlpsModel(
   const spacing = getAlpsStabilizerSpacing(keySize, stabilizerType === 'alps-at101')
   if (spacing === null) return null
 
-  const stabWidth = 2.67
-  const stabHeight = 5.21
-
-  // Clamp fillet radius to max for stabilizer dimensions
-  const maxFillet = D.div(D.min(stabWidth, stabHeight), 2)
-  const clampedFillet = D.min(filletRadius, maxFillet)
+  const { width: stabWidth, height: stabHeight } = ALPS_STAB
 
   // Adjusted dimensions after size adjustment (kerf: total width, halve for per-side)
   const w = D.sub(stabWidth, sizeAdjust)
   const h = D.sub(stabHeight, sizeAdjust)
+  const clampedFillet = fitCornerRadius(filletRadius, Math.min(w, h))
 
   // Create a single stabilizer cutout rectangle positioned at the given x offset.
   // Uses a single move() call because makerjs.model.move SETS the origin (not additive).
@@ -1012,7 +1026,7 @@ export function createLowProfileStabilizerModel(
     sizeAdjust,
   )
   if (!outlines) return null
-  const radius = Math.min(filletRadius, getLowProfileMaxFilletRadius(stabilizerType))
+  const radius = fitCornerRadius(filletRadius, Math.min(...outlines.map((o) => shortestEdge(o))))
 
   const models: Record<string, MakerJs.IModel> = {}
   outlines.forEach((points, index) => {

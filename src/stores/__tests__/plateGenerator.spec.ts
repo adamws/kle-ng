@@ -38,6 +38,22 @@ describe('plateGenerator store', () => {
     expect(store.settings.stabilizerFilletRadius).toBe(0)
   })
 
+  it('should lower saved corner radii that were allowed before', () => {
+    const load = (cutout: object) => {
+      localStorage.setItem('kle-ng-plate-settings', JSON.stringify({ cutout }))
+      setActivePinia(createPinia())
+      const { filletRadius, stabilizerFilletRadius } = usePlateGeneratorStore().settings
+      return [filletRadius, stabilizerFilletRadius]
+    }
+    expect(load({ stabilizerType: 'mx-spec', stabilizerFilletRadius: 0.4 })).toEqual([0, 0.39])
+    expect(load({ stabilizerType: 'mx-spec-narrow', stabilizerFilletRadius: 0.4 })).toEqual([
+      0, 0.4,
+    ])
+    const openable = { switchType: 'cherry-mx-openable', switchFilletRadius: 0.4 }
+    expect(load(openable)).toEqual([0.4, 0])
+    expect(load({ ...openable, kerf: 0.2 })).toEqual([0.35, 0])
+  })
+
   describe('getDefaultSettingsJson', () => {
     it('should give the defaults, which applySettings restores after edits', () => {
       localStorage.setItem(

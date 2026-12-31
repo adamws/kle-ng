@@ -5,6 +5,8 @@
  * All shapes are centered at the origin. Callers use placeGeom2() to position them.
  */
 import * as jscadModeling from '@jscad/modeling'
+import { fitCornerRadius } from '../corner-radius'
+import { getOpenableNotchWidth } from '../plate-dimensions'
 import { fmt, fmtVec2, type Geom2, ScriptShapeRegistry } from './geom-utils'
 
 const { rectangle, roundedRectangle } = jscadModeling.primitives
@@ -33,7 +35,8 @@ export interface SwitchCutoutOptions {
  * gateron-low-profile, omron-b3g, custom-rectangle.
  */
 export function createRectangleSwitchGeom(opts: SwitchCutoutOptions): Geom2 {
-  const { width, height, filletRadius = 0 } = opts
+  const { width, height } = opts
+  const filletRadius = fitCornerRadius(opts.filletRadius ?? 0, Math.min(width, height))
   if (filletRadius > 0) {
     return roundedRectangle({ size: [width, height], roundRadius: filletRadius }) as Geom2
   }
@@ -59,7 +62,8 @@ export function buildRectangleSwitchScript(
   comment?: string,
   registry?: ScriptShapeRegistry,
 ): string[] {
-  const { width, height, filletRadius = 0 } = opts
+  const { width, height } = opts
+  const filletRadius = fitCornerRadius(opts.filletRadius ?? 0, Math.min(width, height))
   const roundStr = filletRadius > 0 ? `, roundRadius: ${fmt(filletRadius)}` : ''
   const sizeStr = `size: [${fmt(width)}, ${fmt(height)}]`
   const primitiveExpr =
@@ -87,7 +91,6 @@ export function buildRectangleSwitchScript(
  * Cherry MX Openable cutout constants.
  * 14x14mm base with 4 symmetrical rectangular notches on left and right edges.
  */
-const MX_OPENABLE_NOTCH_WIDTH = 0.8
 const MX_OPENABLE_NOTCH_HEIGHT = 3.1
 const MX_OPENABLE_NOTCH_OFFSET = 4.45 // distance from center to notch center
 
@@ -99,7 +102,9 @@ const MX_OPENABLE_NOTCH_OFFSET = 4.45 // distance from center to notch center
  * implementation in CherryMxOpenableCutout.createModel). No arcs — all features are rectangles.
  */
 export function createCherryMxOpenableGeom(opts: SwitchCutoutOptions): Geom2 {
-  const { width, height, filletRadius = 0, sizeAdjust = 0 } = opts
+  const { width, height, sizeAdjust = 0 } = opts
+  const nW = getOpenableNotchWidth(sizeAdjust)
+  const filletRadius = fitCornerRadius(opts.filletRadius ?? 0, nW)
   // width/height are already adjusted by the caller. sizeAdjust is additionally
   // needed here to shrink the notches, matching maker.js which applies k = sizeAdjust/2
   // per side to both notch width and height.
@@ -109,7 +114,6 @@ export function createCherryMxOpenableGeom(opts: SwitchCutoutOptions): Geom2 {
       ? (roundedRectangle({ size: [width, height], roundRadius: filletRadius }) as Geom2)
       : (rectangle({ size: [width, height] }) as Geom2)
 
-  const nW = MX_OPENABLE_NOTCH_WIDTH - k
   const nH = MX_OPENABLE_NOTCH_HEIGHT - 2 * k
   const nOff = MX_OPENABLE_NOTCH_OFFSET
 
@@ -146,9 +150,10 @@ export function buildCherryMxOpenableScript(
   rotationDeg: number,
   comment?: string,
 ): string[] {
-  const { width, height, filletRadius = 0, sizeAdjust = 0 } = opts
+  const { width, height, sizeAdjust = 0 } = opts
+  const nW = getOpenableNotchWidth(sizeAdjust)
+  const filletRadius = fitCornerRadius(opts.filletRadius ?? 0, nW)
   const k = sizeAdjust / 2
-  const nW = MX_OPENABLE_NOTCH_WIDTH - k
   const nH = MX_OPENABLE_NOTCH_HEIGHT - 2 * k
   const nOff = MX_OPENABLE_NOTCH_OFFSET
   const rightX = fmt(width / 2 + nW / 2)
@@ -209,7 +214,8 @@ const HYBRID_HEIGHT_DELTA = 14 - 12.8 // Cherry taller than Alps
  * CherryMxAlpsHybridCutout generator.
  */
 export function createCherryMxAlpsHybridGeom(opts: SwitchCutoutOptions): Geom2 {
-  const { width, height, filletRadius = 0 } = opts
+  const { width, height } = opts
+  const filletRadius = fitCornerRadius(opts.filletRadius ?? 0, HYBRID_HEIGHT_DELTA / 2)
   const cherryWidth = width - HYBRID_WIDTH_DELTA
   const cherryHeight = height
   const alpsWidth = width
@@ -235,7 +241,8 @@ export function buildCherryMxAlpsHybridScript(
   rotationDeg: number,
   comment?: string,
 ): string[] {
-  const { width, height, filletRadius = 0 } = opts
+  const { width, height } = opts
+  const filletRadius = fitCornerRadius(opts.filletRadius ?? 0, HYBRID_HEIGHT_DELTA / 2)
   const cherryWidth = width - HYBRID_WIDTH_DELTA
   const cherryHeight = height
   const alpsWidth = width
