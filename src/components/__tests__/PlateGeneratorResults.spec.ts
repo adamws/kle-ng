@@ -63,6 +63,24 @@ describe('PlateGeneratorResults', () => {
     expect(document.body.classList.contains('modal-open')).toBe(false)
   })
 
+  it('says why the plate could not be generated in fullscreen, where nothing else does', async () => {
+    const { store, wrapper } = mountResults()
+    const fail = () => {
+      store.generationState = { status: 'error', error: 'Out of memory', result: null }
+      return flushPromises()
+    }
+    byId('plate-2d-fullscreen').click()
+    await flushPromises()
+    await fail()
+    expect(byId('plate-fullscreen-error').textContent).toContain('Out of memory')
+
+    // in the page the message is under the Generate button
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(byId('plate-fullscreen-error')).toBeNull()
+    wrapper.unmount()
+  })
+
   it('goes back to 2D when the script it shows is gone', async () => {
     const { store, wrapper } = mountResults('const a = 1\n')
     byId('plate-results-tab-jscad').click()

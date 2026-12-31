@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { usePlateGeneratorStore } from '@/stores/plateGenerator'
 import { storeToRefs } from 'pinia'
+import BiExclamationTriangle from 'bootstrap-icons/icons/exclamation-triangle.svg'
 import BiInfoCircle from 'bootstrap-icons/icons/info-circle.svg'
 import Plate3DPreview from './Plate3DPreview.vue'
 import PlateJscadPreview from './PlateJscadPreview.vue'
@@ -17,6 +18,9 @@ const { generationState } = storeToRefs(plateStore)
 
 const activeTab = ref<'2d' | '3d' | 'jscad'>('2d')
 
+// Expanded to the full page
+const expanded = ref(false)
+
 const isLoading = computed(
   () => generationState.value.status === 'loading' || generationState.value.status === 'generating',
 )
@@ -27,6 +31,11 @@ const isIdle = computed(() => generationState.value.status === 'idle')
 
 const isRegenerating = computed(
   () => generationState.value.status === 'generating' && generationState.value.result != null,
+)
+
+/** In the page it is shown under the Generate button, which fullscreen covers. */
+const fullscreenError = computed(() =>
+  expanded.value && generationState.value.status === 'error' ? generationState.value.error : null,
 )
 
 const result = computed(() => generationState.value.result)
@@ -45,9 +54,6 @@ const tabs = computed(() => [
 watch(hasJscad, (has) => {
   if (!has && activeTab.value === 'jscad') activeTab.value = '2d'
 })
-
-// Expanded to the full page
-const expanded = ref(false)
 </script>
 
 <template>
@@ -115,6 +121,19 @@ const expanded = ref(false)
         </div>
         <p class="mt-2 mb-0">
           {{ generationState.status === 'loading' ? 'Loading library...' : 'Generating plate...' }}
+        </p>
+      </div>
+
+      <!-- Failed in fullscreen -->
+      <div
+        v-else-if="fullscreenError"
+        class="canvas-window window-message"
+        role="alert"
+        data-testid="plate-fullscreen-error"
+      >
+        <BiExclamationTriangle class="mb-2" />
+        <p class="text-center mb-0">
+          <strong>The plate could not be generated.</strong><br />{{ fullscreenError }}
         </p>
       </div>
 
