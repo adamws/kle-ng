@@ -10,7 +10,7 @@ defineOptions({ inheritAttrs: false })
 defineProps<{ title: string }>()
 const expanded = defineModel<boolean>({ required: true })
 
-/** Esc closes it, unless the preview used the key, for example to end a route. */
+/** Esc closes it, unless the preview used the key, for example to end a route or a field. */
 function closeOnEscape(event: KeyboardEvent) {
   if (event.key === 'Escape' && !event.defaultPrevented) expanded.value = false
 }

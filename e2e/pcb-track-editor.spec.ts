@@ -1531,4 +1531,17 @@ test.describe('PCB Generator track editor', () => {
     await page.locator('#diodeSide').selectOption('BACK')
     await expect(next).toHaveCount(0)
   })
+
+  test('Esc in a field leaves the field, not fullscreen', async ({ page }) => {
+    await openPreview(page)
+    await enterPresetMode(page)
+    await page.locator('[data-testid="pcb-fullscreen"]').click()
+    const dialog = page.getByRole('dialog', { name: 'PCB Preview' })
+    await page.locator('[data-testid="pcb-tool-route"]').click()
+    const field = dialog.locator('.custom-number-input input').first()
+    await field.focus()
+    await page.keyboard.press('Escape')
+    await expect(field).not.toBeFocused()
+    await expect(dialog).toBeVisible()
+  })
 })

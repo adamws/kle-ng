@@ -444,6 +444,8 @@ const flushCommit = () => {
 
 const handleKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape') {
+    // the key only leaves the field, not also a fullscreen preview around it
+    event.preventDefault()
     inputRef.value?.blur()
   } else if (event.key === 'Enter') {
     // Commit explicitly rather than relying on the browser's native change-on-Enter
