@@ -41,6 +41,47 @@ test.describe('Plate Generator', () => {
     await expect(page.locator(PG.DOWNLOAD_DXF)).toBeVisible()
   })
 
+  test('warns about a spacing unusual for the switch, and applies the suggested one', async ({
+    page,
+  }) => {
+    const editor = new KeyboardEditorPage(page)
+    await editor.goto()
+    const canvas = new CanvasTestHelper(page)
+    await canvas.loadJsonLayout(JSON.stringify([['A', 'B', 'C']]))
+    const helper = new PlateGeneratorHelper(page)
+    await helper.expandSection()
+    await helper.generateAndWait()
+
+    const warning = page.locator(PG.SPACING_WARNING)
+    await expect(warning).toBeHidden()
+    const preview = page.locator('.svg-preview-container')
+    const boxBefore = (await preview.boundingBox())!
+
+    await page.locator('#cutoutType').selectOption('kailh-choc-cpg1350')
+    await expect(warning).toContainText('19.05 × 19.05 mm')
+    await expect(warning).toContainText('18 × 17 mm')
+
+    // it lies over the bottom of the preview, which keeps its size
+    const box = (await preview.boundingBox())!
+    expect(box.height).toBe(boxBefore.height)
+    const warningBox = (await warning.boundingBox())!
+    expect(warningBox.y).toBeGreaterThan(box.y + box.height / 2)
+    expect(warningBox.y + warningBox.height).toBeLessThan(box.y + box.height)
+
+    // 3 keys: two spacings and a 14 mm cutout, plus the 5 mm margins
+    const width = () =>
+      page
+        .locator(`${PG.SVG_PREVIEW} svg`)
+        .evaluate((svg) => (svg as SVGSVGElement).viewBox.baseVal.width)
+    const widthBefore = await width()
+    await page.locator(PG.SPACING_APPLY_BTN).click()
+    await expect(warning).toBeHidden()
+    await expect.poll(async () => widthBefore - (await width())).toBeCloseTo(2 * 1.05, 2)
+
+    await page.locator('[data-testid="toolbar-undo"]:visible').click()
+    await expect(warning).toBeVisible()
+  })
+
   test('generates 3D preview when outline is enabled', async ({ page }) => {
     const editor = new KeyboardEditorPage(page)
     await editor.goto()

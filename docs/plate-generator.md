@@ -267,7 +267,7 @@ Ghost keys appear as faint transparent rectangles on the canvas so they remain v
 
 ### Cutouts at Wrong Positions
 
-**Cutouts appear at wrong positions** — Verify that your layout uses the correct mm/U spacing in **Keyboard Metadata**. Cherry MX standard is 19.05 mm/U. Kailh Choc is 18 mm/U. A mismatch here causes cutouts to be placed at wrong physical distances.
+**Cutouts appear at wrong positions** — Verify that your layout uses the correct mm/U spacing in **Keyboard Metadata**. Cherry MX standard is 19.05 mm/U. Kailh Choc V1 is typically 18 mm/U horizontally and 17 mm/U vertically. A mismatch here causes cutouts to be placed at wrong physical distances. When the spacing is unusual for the selected switch cutout, a warning at the bottom of the preview offers to change it.
 
 ### Stabilizer Orientation Issues
 

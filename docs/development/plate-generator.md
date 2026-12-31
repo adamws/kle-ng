@@ -318,6 +318,36 @@ Implementation notes:
 - **PCB mode** reuses the standard 14×14 `cherry-mx-basic` generator via `positionCutout(..., 'cherry-mx-basic', ...)` (SVG/DXF) and `createRectangleSwitchGeom` / `buildRectangleSwitchScript` with `ENCODER_PCB_CUTOUT_SIZE` (STL/JSCAD). The global Switch Cutout Type is intentionally ignored so the EC11 always gets its MX-compatible 14×14 opening.
 - **Handwired mode** uses a maker.js `Ellipse(r, r)` (SVG/DXF) plus the shared `createCircleHoleGeom` / `buildCircleHoleScript` primitives (STL/JSCAD), and `createRotaryEncoderBacksideCut` for the backside pocket.
 
+**Typical key spacing per switch cutout:**
+
+`plate/switch-spacing.ts` holds the key spacing each switch cutout is typically used with. When the spacing in the keyboard metadata is not common for the selected cutout, `PlateSpacingWarning.vue` shows a warning over the bottom of the preview, with a button that calls `applySuggestedSpacing()` of the store. The action changes the metadata as one undo step and regenerates the plate. A difference of up to 0.2mm per axis is accepted, so the metric 19mm grid gives no warning.
+
+| Switch cutout             | Suggested (mm) | Also accepted (mm) | Sources                                                                                                                     |
+| ------------------------- | -------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Cherry MX (all), MX/Alps  | 19.05 × 19.05  | -                  | [ai03 wiki][sp-ai03], [KiSwitch][sp-kiswitch]                                                                               |
+| Alps SKCM/L               | 19.05 × 19.05  | 18 × 18            | [KiSwitch][sp-kiswitch]; 18mm: keycaps in the [Alps catalog][sp-alps] (pages 1 and 3)                                       |
+| Alps SKCP                 | 19.05 × 19.05  | -                  | Inferred: used in full-size IBM keyboards, with SKCL/SKCM keycaps ([Deskthority][sp-skcp], [unit][sp-unit])                 |
+| Kailh Choc V1 (both)      | 18 × 17        | -                  | [Deskthority][sp-choc1], [KiSwitch][sp-kiswitch], [FK Caps][sp-fk]                                                          |
+| Kailh Choc V2             | 19.05 × 19.05  | 18 × 17            | [Ergomech][sp-ergomech], [PandaKB][sp-pandakb]; 18 × 17: [Greenkeys][sp-greenkeys], [KiSwitch][sp-kiswitch]                 |
+| Kailh Mini Choc (CPG1232) | 18 × 17        | -                  | [Ferris 0.2 mini][sp-ferris], [KiSwitch][sp-kiswitch]                                                                       |
+| Gateron Low Profile       | 19.05 × 19.05  | -                  | [Ergomech][sp-ergomech], [PandaKB][sp-pandakb]                                                                              |
+| Omron B3G                 | 19.05 × 19.05  | -                  | Inferred: used in full-size keyboards ([Deskthority][sp-omron], [unit][sp-unit]); [datasheet][sp-omron-ds] gives no spacing |
+| Custom Rectangle          | -              | -                  | No typical spacing, never warns                                                                                             |
+
+[sp-ai03]: https://wiki.ai03.com/books/case-and-plate-design/page/switch-dimensions-and-physical-specifications/revisions/97
+[sp-kiswitch]: https://github.com/kiswitch/kiswitch/blob/aefcf65038d48d2666ff14530d482be3c350fa6e/keyswitch_generator.py
+[sp-alps]: https://deskthority.net/w/images/3/32/Alps_Electric_--_spec_--_5454_31.pdf
+[sp-skcp]: https://deskthority.net/wiki/Alps_SKCP_series
+[sp-unit]: https://deskthority.net/wiki/Unit
+[sp-choc1]: https://deskthority.net/wiki/Kailh_PG1350_series
+[sp-fk]: https://fkcaps.com/pages/choc-vs-mx-vs-topre
+[sp-ergomech]: https://ergomech.store/blog/ergomech-blog-1/a-buyer-s-guide-to-switch-keycap-pcb-and-plate-compatibility-18
+[sp-pandakb]: https://pandakb.com/guides/mx-spacing-vs-choc-spacing-what-they-are-how-to-differentiate-choose-for-diy-keyboards/
+[sp-greenkeys]: https://green-keys.info/en/beekeeb-shop-visualizes-choc-v2-key-pitch-and-keycap-issues%ef%bd%9cwill-it-be-a-global-guideline-for-narrow-pitch/
+[sp-ferris]: https://github.com/pierrechevalier83/ferris/blob/main/0.2/mini/readme.md
+[sp-omron]: https://deskthority.net/wiki/Omron_B3G-S_series
+[sp-omron-ds]: https://deskthority.net/w/images/f/f4/Omron_B3G-S_specification_1986.pdf
+
 **Stabilizer types:**
 
 - **MX Basic** — Simple 7mm x 15mm rectangular cutout pair. Unidirectional, matching stabilizer orientation required. Max fillet radius: 3.5mm.

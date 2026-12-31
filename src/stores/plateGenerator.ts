@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type {
   PlateSettings,
   GenerationState,
@@ -21,6 +21,11 @@ import {
   type PlateSettingsJson,
 } from '@/utils/plate/plate-settings-serializer'
 import { validatePlateSettingsJson } from '@/utils/plate/plate-settings-validator'
+import {
+  DEFAULT_KEY_SPACING,
+  getSuggestedSpacing,
+  type KeySpacing,
+} from '@/utils/plate/switch-spacing'
 import { saveBlob } from '@/utils/download'
 import { createZip } from '@/utils/zip'
 
@@ -78,6 +83,20 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
     result: null,
   })
 
+  /** Key spacing from the keyboard metadata, mm per U. */
+  const keySpacing = computed<KeySpacing>(() => {
+    const { metadata } = useKeyboardStore()
+    return {
+      x: metadata.spacing_x || DEFAULT_KEY_SPACING,
+      y: metadata.spacing_y || DEFAULT_KEY_SPACING,
+    }
+  })
+
+  /** Set when the key spacing is not common for the selected switch cutout. */
+  const suggestedSpacing = computed(() =>
+    getSuggestedSpacing(settings.value.cutoutType, keySpacing.value),
+  )
+
   // Persistent worker instance (created lazily on first generate)
   let worker: Worker | null = null
 
@@ -107,8 +126,7 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
     const keyboardStore = useKeyboardStore()
 
     // Get spacing from keyboard metadata
-    const spacingX = keyboardStore.metadata.spacing_x || 19.05
-    const spacingY = keyboardStore.metadata.spacing_y || 19.05
+    const { x: spacingX, y: spacingY } = keySpacing.value
 
     // Serialize options once — used as both cache key and worker payload.
     const optionsJson = JSON.stringify({
@@ -423,6 +441,22 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
     }
   })
 
+  /** Change the keyboard metadata to the suggested spacing, as one undo step. */
+  function applySuggestedSpacing(): void {
+    const suggested = suggestedSpacing.value
+    if (!suggested) return
+    const keyboardStore = useKeyboardStore()
+    // The default is stored as unset, like the metadata panel does
+    const toMetadata = (value: number) => (value === DEFAULT_KEY_SPACING ? undefined : value)
+    Object.assign(keyboardStore.metadata, {
+      spacing_x: toMetadata(suggested.x),
+      spacing_y: toMetadata(suggested.y),
+    })
+    keyboardStore.saveState()
+    // saveState only regenerates with auto refresh on, and the shown plate is now outdated
+    if (generationState.value.result && !hasSettingsErrors()) generatePlate()
+  }
+
   function clearCache(): void {
     cache.clear()
   }
@@ -454,6 +488,9 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
     settings,
     autoRefresh,
     generationState,
+    keySpacing,
+    suggestedSpacing,
+    applySuggestedSpacing,
     generatePlate,
     resetGeneration,
     requestRegenerate,
