@@ -812,13 +812,13 @@ Files are created as in-memory blobs and downloaded via a temporary anchor eleme
 
 The preview has the layout and behavior of the PCB generator's `FootprintPreview.vue` and `PcbRenderViewer.vue`. All use the same classes from `src/assets/bootstrap-custom.scss`, so change them there:
 
-| Class                                                                 | Part                                                                                |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `.canvas-window`                                                      | The frame. Sets the sizes of the parts as custom properties                         |
-| `.canvas-toolstrip`, `-left`, `-right`, `.canvas-toolstrip-separator` | Vertical toolbar docked on an edge, with `.btn-toggle` icon buttons and `v-tooltip` |
-| `.canvas-note`                                                        | Small text over the canvas                                                          |
-| `.canvas-notices`                                                     | Warnings over the bottom of the canvas, which never resize it                       |
-| `.canvas-status-bar`, `.canvas-status-hint`, `.canvas-status-field`   | Mouse help, and values such as the plate's size                                     |
+| Class                                                                 | Part                                                                                                                                           |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.canvas-window`                                                      | The frame. Sets the sizes of the parts as custom properties                                                                                    |
+| `.canvas-toolstrip`, `-left`, `-right`, `.canvas-toolstrip-separator` | Vertical toolbar docked on an edge, with `.btn-toggle` icon buttons and `v-tooltip`                                                            |
+| `.canvas-note`                                                        | Small text over the canvas                                                                                                                     |
+| `.canvas-notices`                                                     | Warnings over the bottom of the canvas, which never resize it. `PlatePreviewNotice.vue` can be minimized to its icon until the problem is gone |
+| `.canvas-status-bar`, `.canvas-status-hint`, `.canvas-status-field`   | Mouse help, and values such as the plate's size                                                                                                |
 
 Each view renders its own tool strip and status bar in a `.plate-view`. What changes the view (zoom, layers, fullscreen) is on the right edge in every preview, what edits (the PCB track tools) on the left. `PreviewFullscreenButton.vue` is the last button of the view tools. `PreviewFullscreen.vue`, which all previews are wrapped in, moves the whole window into a modal under `<body>` by enabling its `Teleport`; `Esc` closes it unless the preview handled the key (`defaultPrevented`). The elements are moved, not created again, so the WebGL scene, camera and models stay as they are, and the `ResizeObserver` of each canvas fits it to the new size.
 

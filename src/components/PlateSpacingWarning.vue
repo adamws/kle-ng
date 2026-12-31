@@ -18,12 +18,10 @@ const format = (spacing: KeySpacing) => `${spacing.x} × ${spacing.y} mm`
   <PlatePreviewNotice
     v-if="suggestedSpacing"
     data-testid="plate-spacing-warning"
+    :message="`Key spacing is ${format(keySpacing)}, but this switch typically uses ${format(suggestedSpacing)}`"
     :action="`Use ${format(suggestedSpacing)}`"
     action-tooltip="Change the spacing in Keyboard Metadata"
     action-test-id="plate-spacing-apply-btn"
     @apply="plateStore.applySuggestedSpacing()"
-  >
-    Key spacing is {{ format(keySpacing) }}, but this switch typically uses
-    {{ format(suggestedSpacing) }}
-  </PlatePreviewNotice>
+  />
 </template>

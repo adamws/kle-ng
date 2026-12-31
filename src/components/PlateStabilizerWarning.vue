@@ -19,20 +19,22 @@ const { settings, stabilizerMismatch } = storeToRefs(plateStore)
 
 const switchName = computed(() => getOptionName(getCutoutOptions(), settings.value.cutoutType))
 const stabilizerName = (type: StabilizerType) => getOptionName(getStabilizerOptions(), type)
+
+const message = computed(() => {
+  const reason =
+    stabilizerMismatch.value?.reason === 'keycaps' ? 'no common keycap' : 'different height'
+  return `${stabilizerName(settings.value.stabilizerType)} stabilizers are unusual with ${switchName.value} switches (${reason})`
+})
 </script>
 
 <template>
   <PlatePreviewNotice
     v-if="stabilizerMismatch"
     data-testid="plate-stabilizer-warning"
+    :message="message"
     :action="`Use ${stabilizerName(stabilizerMismatch.suggested)}`"
     action-tooltip="Change the Stabilizer Cutout Type"
     action-test-id="plate-stabilizer-apply-btn"
     @apply="plateStore.applySuggestedStabilizer()"
-  >
-    {{ stabilizerName(settings.stabilizerType) }} stabilizers are unusual with
-    {{ switchName }} switches ({{
-      stabilizerMismatch.reason === 'keycaps' ? 'no common keycap' : 'different height'
-    }})
-  </PlatePreviewNotice>
+  />
 </template>

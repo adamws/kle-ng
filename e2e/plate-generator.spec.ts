@@ -127,6 +127,17 @@ test.describe('Plate Generator', () => {
     await page.locator('#cutoutType').selectOption('kailh-choc-cpg1350')
     await expect(warning).toContainText('no common keycap')
 
+    // minimized to its icon, it stays so with a new plate and in the other views
+    await warning.getByRole('button', { name: 'Minimize warning' }).click()
+    const icon = page.getByRole('button', { name: /^Show warning: .*no common keycap/ })
+    await expect(icon).toBeVisible()
+    await expect(page.locator(PG.STABILIZER_APPLY_BTN)).toBeHidden()
+    await helper.generateAndWait()
+    await page.locator(PG.RESULTS_TAB_3D).click()
+    await expect(icon).toBeVisible()
+    await icon.click()
+    await expect(warning).toContainText('no common keycap')
+
     await page.locator(PG.STABILIZER_APPLY_BTN).click()
     await expect(warning).toBeHidden()
     await expect(page.locator('#stabilizerType')).toHaveValue('choc-v1-100')

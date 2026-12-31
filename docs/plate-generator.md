@@ -230,6 +230,8 @@ Costar, Alps and Kailh Choc V2 pockets have not been validated: they are only as
 
 The results have three tabs: **2D** with the cutouts and the outline, **3D** with the finished plate, and **JSCAD** with the script. They work like the preview of the PCB Generator: the tools are in the toolbar on the right edge, warnings lie over the bottom, and the status bar shows what the mouse does and the size of the plate.
 
+To ignore a warning, minimize it with the **–** button. Only its icon stays, on the left; hover it to read the warning, or click it to open it again.
+
 - **Zoom in**, **Zoom out** — Or hold `Ctrl` (or `Cmd`) and turn the mouse wheel, or pinch on a trackpad. Without the key the wheel scrolls the page, except in fullscreen, where it zooms
 - **Zoom to fit** (2D) — Shows the whole plate again. To pan, drag with the middle mouse button (the scroll wheel), as in the PCB Generator
 - **Copy to clipboard** (JSCAD) — Copies the script
