@@ -199,6 +199,13 @@ test.describe('Plate Generator', () => {
     // 2D
     const plate2d = `${PG.SVG_PREVIEW} svg.plate-svg`
     const viewBox = () => page.locator(plate2d).getAttribute('viewBox')
+    // the view takes the canvas's proportions once that is measured
+    const proportions = async () => {
+      const box = (await page.locator(plate2d).boundingBox())!
+      const [, , width, height] = (await viewBox())!.split(' ').map(Number)
+      return width! / height! / (box.width / box.height)
+    }
+    await expect.poll(proportions).toBeCloseTo(1, 2)
     const fitted = await viewBox()
     await page.locator(PG.ZOOM_IN_2D).click()
     const zoomed = await viewBox()
@@ -219,8 +226,11 @@ test.describe('Plate Generator', () => {
       await page.mouse.wheel(0, -200)
       await page.keyboard.up('Control')
     }
-    await ctrlWheel(plate2d)
-    await expect.poll(viewBox).not.toBe(panned)
+    // WebKit may still be scrolling, and the canvas doesn't get the wheel until that ends
+    await expect(async () => {
+      await ctrlWheel(plate2d)
+      await expect.poll(viewBox, { timeout: 1000 }).not.toBe(panned)
+    }).toPass({ timeout: 10000 })
     await page.locator(PG.ZOOM_FIT_2D).click()
     expect(await viewBox()).toBe(fitted)
 
