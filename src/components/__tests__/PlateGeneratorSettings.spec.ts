@@ -35,6 +35,22 @@ describe('PlateGeneratorSettings', () => {
     })
   })
 
+  describe('Stabilizer mounting', () => {
+    it('groups the stabilizer cutouts by what the stabilizers are fixed to', () => {
+      const wrapper = mount(PlateGeneratorSettings, { global: { plugins: [pinia] } })
+      const groups = wrapper.findAll('#stabilizerType optgroup').map((group) => ({
+        label: group.attributes('label'),
+        values: group.findAll('option').map((option) => option.attributes('value')),
+      }))
+      expect(groups).toEqual([
+        { label: 'PCB mount', values: ['mx-basic', 'mx-bidirectional', 'mx-tight'] },
+        { label: 'PCB or plate mount', values: ['mx-spec', 'mx-spec-narrow', 'mx-spec-costar'] },
+        { label: 'Plate mount', values: ['costar', 'alps-aek', 'alps-at101'] },
+      ])
+      expect(wrapper.findAll('#stabilizerType > option').map((o) => o.text())).toEqual(['None'])
+    })
+  })
+
   describe('Custom cutout size invalid/clear default', () => {
     it('falls back to 14, not the field minimum, when Custom Cutout Width is cleared or invalid', async () => {
       const store = usePlateGeneratorStore()

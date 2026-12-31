@@ -11,6 +11,7 @@ import {
   getMaxStabilizerFilletRadius,
   validateCustomCutoutDimension,
 } from '@/utils/plate/cutout-generator'
+import type { StabilizerMount } from '@/types/plate'
 import CustomNumberInput from './CustomNumberInput.vue'
 import RotaryEncoderHelpModal from './RotaryEncoderHelpModal.vue'
 import BiQuestionCircle from 'bootstrap-icons/icons/question-circle.svg'
@@ -32,6 +33,27 @@ const cutoutOptions = getCutoutOptions()
 
 // Get stabilizer options for dropdown
 const stabilizerOptions = getStabilizerOptions()
+
+// Grouped by what the stabilizers are fixed to; "None" stays outside the groups
+const STABILIZER_MOUNTS: { mount: StabilizerMount; label: string }[] = [
+  {
+    mount: 'pcb',
+    label: 'PCB mount',
+  },
+  {
+    mount: 'pcb-or-plate',
+    label: 'PCB or plate mount',
+  },
+  {
+    mount: 'plate',
+    label: 'Plate mount',
+  },
+]
+const stabilizerGroups = STABILIZER_MOUNTS.map((group) => ({
+  ...group,
+  options: stabilizerOptions.filter((option) => option.mount === group.mount),
+}))
+const ungroupedStabilizerOptions = stabilizerOptions.filter((option) => !option.mount)
 
 // Fillet radius validation (switch)
 const filletError = computed(() =>
@@ -192,14 +214,32 @@ const customHeightInputClass = computed(() =>
           aria-label="Select stabilizer cutout type"
         >
           <option
-            v-for="option in stabilizerOptions"
+            v-for="option in ungroupedStabilizerOptions"
             :key="option.value"
             :value="option.value"
             :title="option.description"
           >
             {{ option.label }}
           </option>
+          <optgroup v-for="group in stabilizerGroups" :key="group.mount" :label="group.label">
+            <option
+              v-for="option in group.options"
+              :key="option.value"
+              :value="option.value"
+              :title="option.description"
+            >
+              {{ option.label }}
+            </option>
+          </optgroup>
         </select>
+        <div class="form-text small">
+          <a
+            href="https://editor.keyboard-tools.xyz/docs/plate-generator#choosing-stabilizers"
+            target="_blank"
+            rel="noopener"
+            >Which one do I need?</a
+          >
+        </div>
       </div>
 
       <!-- Rotary Encoder Mount -->

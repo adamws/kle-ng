@@ -585,51 +585,60 @@ export function getStabilizerOptions(): StabilizerOption[] {
   return [
     {
       value: 'mx-basic',
+      mount: 'pcb',
       label: 'Cherry MX Basic (7mm x 15mm)',
       description: 'Typical Cherry MX stabilizer cutout suited for most occasions',
     },
     {
       value: 'mx-bidirectional',
+      mount: 'pcb',
       label: 'Cherry MX Bidirectional (7mm x 18mm)',
       description:
         'Bigger variant of Cherry MX basic cutout, supports both stabilizer orientations',
     },
     {
       value: 'mx-tight',
+      mount: 'pcb',
       label: 'Cherry MX Tight (6.75mm x 14mm)',
       description:
         'Smaller variant of Cherry MX basic cutout, may not fit with third party stabilizers',
     },
     {
       value: 'mx-spec',
+      mount: 'pcb-or-plate',
       label: 'Cherry MX Spec (6.65mm x 12.29mm)',
       description:
         'Spec-accurate Cherry MX stabilizer cutout with wire channel and plate mount clip cuts',
     },
     {
       value: 'mx-spec-narrow',
+      mount: 'pcb-or-plate',
       label: 'Cherry MX Spec Narrow (6.65mm x 12.29mm)',
       description:
         'Almost spec-accurate Cherry MX stabilizer cutout but with narrow wire channel for all key sizes',
     },
     {
       value: 'mx-spec-costar',
+      mount: 'pcb-or-plate',
       label: 'Cherry MX Spec + Costar (6.65mm x 14.2mm)',
       description:
         'Fits both Cherry MX and Costar stabilizers, but Cherry plate mount stabilizers hold less firmly than in Cherry MX Spec',
     },
     {
       value: 'costar',
+      mount: 'plate',
       label: 'Costar (3.3mm x 14.2mm)',
       description: 'Cutout for Costar and compatible plate-mounted stabilizers',
     },
     {
       value: 'alps-aek',
+      mount: 'plate',
       label: 'Alps AEK (2.67mm x 5.21mm)',
       description: 'Alps specific for AEK stabilizer sizes',
     },
     {
       value: 'alps-at101',
+      mount: 'plate',
       label: 'Alps AT101 (2.67mm x 5.21mm)',
       description: 'Alps specific for AT101 stabilizer sizes',
     },

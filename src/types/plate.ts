@@ -228,10 +228,18 @@ export interface CutoutOption {
 }
 
 /**
+ * What a stabilizer is fixed to: 'pcb' housings only pass through the plate,
+ * 'plate' ones clip into it, and a 'pcb-or-plate' cutout works for either.
+ */
+export type StabilizerMount = 'pcb' | 'pcb-or-plate' | 'plate'
+
+/**
  * Option for stabilizer type dropdown
  */
 export interface StabilizerOption {
   value: StabilizerType
   label: string
   description: string
+  /** What the stabilizers of this cutout are fixed to; absent for "None". */
+  mount?: StabilizerMount
 }

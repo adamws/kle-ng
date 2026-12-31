@@ -46,6 +46,32 @@ Configure the shape and size of switch cutouts.
 - Gateron Low Profile 2.0/3.0
 - Omron B3G
 
+### Choosing Stabilizers {#choosing-stabilizers}
+
+The stabilizer cutout has to match how your stabilizers are held: some are fixed to the **PCB** and only pass through the plate, others clip into the **plate**. The **Stabilizer Cutout Type** list is grouped the same way.
+
+| Your stabilizers                             | Fixed to | Wire            | Cutout type                                                          |
+| -------------------------------------------- | -------- | --------------- | -------------------------------------------------------------------- |
+| Cherry MX style, screw-in or clip-in         | PCB      | Under the plate | **Cherry MX Basic**                                                  |
+| The same, wire on either side of the key     | PCB      | Under the plate | **Cherry MX Bidirectional**                                          |
+| Cherry MX style, plate mount                 | Plate    | Under the plate | **Cherry MX Spec**                                                   |
+| Costar                                       | Plate    | Above the plate | **Costar**                                                           |
+| Alps (Apple Extended Keyboard or Dell AT101) | Plate    | Not checked     | **Alps AEK** or **Alps AT101**                                       |
+| Not decided yet, Cherry MX style or Costar   | Either   | Either          | **Cherry MX Spec + Costar**, see [below](#cherry-costar-stabilizers) |
+
+If you are not sure which Cherry MX style stabilizers you have, look at the bottom of the housing: PCB mount ones have pins or a screw hole there, plate mount ones do not.
+
+**Cherry MX Tight** is a closer fit than Basic and may not accept third-party housings. **Cherry MX Spec Narrow** is Cherry MX Spec with the narrow wire channel on all key sizes.
+
+<img src="/stabilizer-cutouts-light.svg" class="docs-screenshot light-only" alt="The nine stabilizer cutouts of a 2U key drawn to the same scale, grouped into PCB mount, PCB or plate mount and plate mount" />
+<img src="/stabilizer-cutouts-dark.svg" class="docs-screenshot dark-only" alt="The nine stabilizer cutouts of a 2U key drawn to the same scale, grouped into PCB mount, PCB or plate mount and plate mount" />
+
+_Cutouts of a 2U key seen from above, all at the same scale. The dashed square is the switch cutout._
+
+::: info
+There are no cutouts for low-profile stabilizers (Kailh Choc, Gateron Low Profile) yet. The Cherry MX ones do not fit them.
+:::
+
 ### Plates for Cherry and Costar Stabilizers {#cherry-costar-stabilizers}
 
 The **Cherry MX Spec + Costar** stabilizer cutout fits Cherry PCB mount, Cherry plate mount and Costar stabilizers, so you can choose the stabilizers after the plate is made. The Costar slot takes away part of the edge that Cherry plate mount stabilizers clip to, so they hold less firmly. If you already know which stabilizers you will use, pick their own cutout type instead.
@@ -137,8 +163,19 @@ When enabled, a 7 mm × 17 mm rectangular notch centered on each switch cutout i
 
 When **Cut Depth** is greater than 0, the generator automatically cuts stabilizer clearance pockets on the back face. These require no configuration and are generated regardless of whether any named backside feature (e.g. Snap Notch) is enabled. The pocket shape depends on the stabilizer type; MX stabilizer pockets are symmetric about the switch centre. On keys taller than wide, where the stabilizer runs vertically, the pocket turns with it. Stabilizer clearances are 3D-only and do not affect SVG or DXF output.
 
+**When you need them:** the housings of Cherry MX style stabilizers are wider below the plate than the cutout, and their wire runs there too. Without a pocket they fit plates up to about 1.8 mm thick. For a thicker plate, set **Cut Depth** to the plate thickness minus 1.5 mm, for example 3.5 mm for a 5 mm plate. This leaves a 1.5 mm ledge around the cutout, which plate mount stabilizers need to clip to.
+
+<img src="/stabilizer-section-light.svg" class="docs-screenshot light-only" alt="Two cross-sections through a Cherry MX PCB mount stabilizer: in a 1.5 mm plate it has free space below the plate, in a 5 mm plate it sits in a pocket cut from the back" />
+<img src="/stabilizer-section-dark.svg" class="docs-screenshot dark-only" alt="Two cross-sections through a Cherry MX PCB mount stabilizer: in a 1.5 mm plate it has free space below the plate, in a 5 mm plate it sits in a pocket cut from the back" />
+
+_Cross-section through one stem of a Cherry MX PCB mount stabilizer. Grey: housing, yellow: stem, orange: wire._
+
+<img src="/stabilizer-pocket-back.png" class="docs-screenshot" alt="Back of a 5 mm plate with a 2U stabilizer in its clearance pocket, the wire running between the two housings" />
+
+_The same 5 mm plate from the back: one pocket holds both housings and the wire. Stabilizer model: [KiSwitch](https://github.com/kiswitch/kiswitch), MIT license._
+
 ::: warning
-Alps stabilizer backside clearances have not been validated. Verify the pocket geometry against your actual stabilizer hardware before manufacturing.
+Costar and Alps pockets have not been validated: they are only as large as the cutouts. Check them against your actual stabilizers before manufacturing.
 :::
 
 ## 3D Preview {#3d-preview}
