@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { getThree } from '@/utils/three-loader'
+import {
+  createPlateModels,
+  disposePlateModels,
+  getModelAvailability,
+} from '@/utils/plate/plate-models'
+import type { PlateComponents } from '@/types/plate'
 import type * as THREE from 'three'
 import BiArrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.svg'
 import BiExclamationTriangle from 'bootstrap-icons/icons/exclamation-triangle.svg'
 
 const props = defineProps<{
   stlData: string | undefined
+  components?: PlateComponents
   generating: boolean
   visible: boolean
 }>()
@@ -18,6 +25,25 @@ const webglError = ref(false)
 const controlsActive = ref(false)
 const viewMode = ref<'solid' | 'wireframe'>('solid')
 
+// Switch and stabilizer models. The choice is kept while there is no model for
+// the selected cutouts, so they come back with a type that has one.
+const modelsWanted = ref(false)
+const modelsLoading = ref(false)
+const modelsFailed = ref(false)
+const modelAvailability = computed(() => getModelAvailability(props.components))
+const modelsShown = computed({
+  get: () => modelsWanted.value && modelAvailability.value.available,
+  set: (value) => {
+    modelsWanted.value = value
+    modelsFailed.value = false
+  },
+})
+const modelsTooltip = computed(() =>
+  modelsFailed.value
+    ? 'The 3D models could not be loaded. Tick the box to try again'
+    : modelAvailability.value.explanation,
+)
+
 // Three.js scene state
 let renderer: THREE.WebGLRenderer | null = null
 let scene: THREE.Scene | null = null
@@ -27,6 +53,9 @@ let controls: InstanceType<
 > | null = null
 let currentMesh: THREE.Mesh | null = null
 let currentEdgeLines: THREE.LineSegments | null = null
+let currentModels: THREE.Group | null = null
+/** Counts model updates, so a load that was overtaken by a newer one is dropped. */
+let modelsUpdate = 0
 let rafId: number | null = null
 let resizeObserver: ResizeObserver | null = null
 let themeObserver: MutationObserver | null = null
@@ -95,6 +124,39 @@ function applyViewMode() {
   }
 }
 
+function removeModels() {
+  modelsUpdate++
+  modelsLoading.value = false
+  if (currentModels) disposePlateModels(currentModels)
+  currentModels = null
+}
+
+async function updateModels() {
+  removeModels()
+  if (!scene || !runtimeTHREE || !modelsShown.value || !props.components) return
+  const update = modelsUpdate
+  modelsLoading.value = true
+  try {
+    const models = await createPlateModels(
+      runtimeTHREE,
+      props.components,
+      viewMode.value === 'wireframe',
+    )
+    if (update !== modelsUpdate) {
+      disposePlateModels(models)
+      return
+    }
+    currentModels = models
+    scene.add(models)
+  } catch (error) {
+    if (update !== modelsUpdate) return
+    console.warn('Plate 3D preview: failed to load the switch and stabilizer models', error)
+    modelsWanted.value = false
+    modelsFailed.value = true
+  }
+  modelsLoading.value = false
+}
+
 // Load Three.js eagerly
 onMounted(async () => {
   await getThree()
@@ -129,6 +191,7 @@ watch(
 )
 
 watch(viewMode, applyViewMode)
+watch([modelsShown, viewMode, () => props.components], updateModels)
 
 // Watch visible prop — pause/resume RAF
 watch(
@@ -253,6 +316,7 @@ async function setupScene() {
   currentMesh = new THREE.Mesh(geometry, material)
   scene.add(currentMesh)
   applyViewMode()
+  void updateModels()
 
   // Auto-fit camera to bounding box
   geometry.computeBoundingBox()
@@ -345,6 +409,7 @@ function stopRaf() {
 }
 
 function disposeMesh() {
+  removeModels()
   if (currentEdgeLines) {
     currentEdgeLines.geometry.dispose()
     ;(currentEdgeLines.material as THREE.Material).dispose()
@@ -415,11 +480,7 @@ function disposeScene() {
     </div>
 
     <!-- WebGL error -->
-    <div
-      v-else-if="webglError"
-      class="preview-placeholder"
-      data-testid="plate-3d-webgl-warning"
-    >
+    <div v-else-if="webglError" class="preview-placeholder" data-testid="plate-3d-webgl-warning">
       <div class="alert alert-warning mb-0 mx-3 text-center" role="alert">
         <BiExclamationTriangle class="me-1" />
         3D preview is unavailable: WebGL 2 could not be initialized. Check that your browser
@@ -452,6 +513,31 @@ function disposeScene() {
 
     <!-- View mode toggle + reset view -->
     <div v-if="threeReady && !webglError && !!stlData" class="canvas-controls">
+      <!-- the title is on the wrapper: a disabled input shows no tooltip in some browsers -->
+      <div
+        class="models-toggle form-check mb-0"
+        :title="modelsTooltip"
+        data-testid="plate-3d-models"
+      >
+        <input
+          id="plate-3d-models-toggle"
+          v-model="modelsShown"
+          type="checkbox"
+          class="form-check-input"
+          :disabled="!modelAvailability.available"
+          aria-describedby="plate-3d-models-explanation"
+        />
+        <label class="form-check-label" for="plate-3d-models-toggle"
+          >Switches &amp; stabilizers</label
+        >
+        <span id="plate-3d-models-explanation" class="visually-hidden">{{ modelsTooltip }}</span>
+        <span
+          v-if="modelsLoading"
+          class="spinner-border spinner-border-sm ms-2"
+          role="status"
+          aria-label="Loading 3D models"
+        ></span>
+      </div>
       <div class="btn-group btn-group-sm" role="group" aria-label="3D view controls">
         <input
           id="view-solid"
@@ -518,6 +604,17 @@ function disposeScene() {
   position: absolute;
   bottom: 8px;
   right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.models-toggle {
+  background: var(--bs-body-bg);
+  border-radius: 4px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  padding: 4px 10px 4px calc(10px + 1.5em);
 }
 
 .activate-overlay {

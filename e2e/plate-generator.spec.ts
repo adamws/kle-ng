@@ -153,6 +153,59 @@ test.describe('Plate Generator', () => {
     await expect(page.locator(PG.THREE_CANVAS)).toBeVisible({ timeout: 15000 })
   })
 
+  test('shows switch and stabilizer models in the 3D preview', async ({ page }) => {
+    const editor = new KeyboardEditorPage(page)
+    await editor.goto()
+
+    const canvas = new CanvasTestHelper(page)
+    await canvas.loadJsonLayout(JSON.stringify([['A', { w: 2 }, 'B']]))
+
+    const helper = new PlateGeneratorHelper(page)
+    await helper.expandSection()
+    await helper.enableOutline('rectangular')
+    await helper.generateAndWait()
+    await page.locator(PG.RESULTS_TAB_3D).click()
+
+    const preview = page.locator(PG.THREE_CANVAS)
+    const toggle = page.locator(PG.MODELS_TOGGLE)
+    await expect(toggle).toBeEnabled({ timeout: 15000 })
+    await expect(toggle).not.toBeChecked()
+    const without = await preview.screenshot()
+
+    const loaded = Promise.all(
+      ['switch-cherry-mx', 'stabilizer-cherry-mx'].map((name) =>
+        page.waitForResponse((r) => r.url().endsWith(`/data/models/${name}.glb`) && r.ok()),
+      ),
+    )
+    await toggle.check()
+    await loaded
+    await expect
+      .poll(async () => (await preview.screenshot()).equals(without), { timeout: 15000 })
+      .toBe(false)
+    await expect(toggle).toBeChecked()
+
+    // In the wireframe view too, ticking the box adds something to the plate
+    await page.locator('label[for="view-wireframe"]').click()
+    await toggle.uncheck()
+    await page.mouse.move(0, 0)
+    const plateOnly = await preview.screenshot()
+    await toggle.check()
+    await page.mouse.move(0, 0)
+    await expect
+      .poll(async () => (await preview.screenshot()).equals(plateOnly), { timeout: 15000 })
+      .toBe(false)
+
+    // No Omron model, and no stabilizer cutouts
+    await page.locator(PG.TAB_CUTOUTS).click()
+    await page.locator('#stabilizerType').selectOption('none')
+    await page.locator('#cutoutType').selectOption('omron-b3g')
+    await expect(toggle).toBeDisabled({ timeout: 15000 })
+    await expect(page.locator(PG.MODELS_CONTROL)).toHaveAttribute(
+      'title',
+      'No 3D model available for Omron B3G/B3G-S switches',
+    )
+  })
+
   test('shows a warning in 3D preview when WebGL is unavailable', async ({ page }) => {
     await page.addInitScript(() => {
       const original = HTMLCanvasElement.prototype.getContext

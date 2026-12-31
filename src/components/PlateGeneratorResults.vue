@@ -87,6 +87,7 @@ const hasJscad = computed(() => !!result.value?.jscadScript)
       <div v-show="activeTab === '3d'" class="tab-3d-container">
         <Plate3DPreview
           :stlData="result?.stlData"
+          :components="result?.components"
           :generating="isRegenerating"
           :visible="activeTab === '3d'"
         />

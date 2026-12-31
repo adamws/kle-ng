@@ -233,6 +233,9 @@ The 3D preview displays a rendered view of the plate geometry. The bottom-right 
 - **Solid** — Renders the plate as a solid mesh (default view)
 - **Wireframe** — Renders the plate in wireframe mode, useful for inspecting internal geometry and backside features
 - **Reset view** — Button to reset the camera to the auto-fit position
+- **Switches & stabilizers** — Shows 3D models of the switches and stabilizers where they sit in the plate, to check clearances. In the wireframe view they are outlines too. They are for the preview only and are not exported
+
+There are models for Cherry MX and Kailh Choc V1 (CPG1350) switches, for Cherry MX PCB mount stabilizers, which are shown with every Cherry MX stabilizer cutout, and for Kailh Choc V1 and Gateron Low Profile stabilizers. When the plate has nothing with a model, the checkbox is disabled and its tooltip says why. When only the switches or only the stabilizers have one, the others are left out. Rotary encoders have no model. The low-profile stabilizers are simplified models made from the manufacturers' drawings, the others come from [KiSwitch](https://github.com/kiswitch/kiswitch), MIT license.
 
 <img src="/plate-generator-3d-preview-light.png" class="docs-screenshot light-only" alt="Plate Generator with the 3D results tab open, showing a solid plate with switch and stabilizer cutouts and the Solid, Wireframe and Reset view controls" />
 <img src="/plate-generator-3d-preview-dark.png" class="docs-screenshot dark-only" alt="Plate Generator with the 3D results tab open, showing a solid plate with switch and stabilizer cutouts and the Solid, Wireframe and Reset view controls" />

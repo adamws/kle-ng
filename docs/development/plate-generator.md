@@ -26,6 +26,7 @@ utils/plate/cutout-generator.ts    ← Switch & stabilizer cutout shapes (maker.
 utils/plate/plate-dimensions.ts    ← Shared stabilizer spacing & dimension constants
 utils/plate/low-profile-stabilizers.ts ← Outlines of the Kailh Choc & Gateron stabilizer cutouts
 utils/plate/stabilizer-compatibility.ts ← Which stabilizers go with which switches
+utils/plate/plate-models.ts        ← Switch & stabilizer models of the 3D preview
 utils/plate/plate-settings-validator.ts ← JSON settings validation; returns PlateSettingsJson on success
 utils/plate/plate-settings-serializer.ts ← Converts between PlateSettings and PlateSettingsJson (serialize/deserialize)
 utils/plate/jscad-cutouts/         ← JSCAD Geom2 / Geom3 geometry modules
@@ -846,6 +847,19 @@ A `MutationObserver` watches the `data-bs-theme` attribute on `<html>`. When the
 ### Lifecycle
 
 Three.js modules are preloaded via `preloadThreeModule()` on `PlateGeneratorPanel` mount. The render loop (`requestAnimationFrame`) is paused when the 3D tab is not active (driven by the `visible` prop from `PlateGeneratorResults`) and resumed when it becomes visible again. All Three.js objects (renderer, geometry, material, edge LineSegments, controls, observers) are fully disposed on component unmount via `disposeScene()` → `disposeMesh()`.
+
+### Switch and Stabilizer Models
+
+The **Switches & stabilizers** checkbox adds models of the parts to the scene. `buildPlate()` returns their placements in `result.components`, recorded next to the cutouts themselves, so both always agree. `plate-models.ts` does the rest:
+
+- `SWITCH_MODELS` and `STABILIZER_MODELS` map cutout types to a GLB file in `public/data/models/`. A type without an entry has no model.
+- `getModelAvailability()` decides whether the checkbox is enabled and gives its tooltip, from what is on the plate.
+- `createPlateModels()` loads the files on first use and returns a group with one `InstancedMesh` per part, or the outlines stored in the same files for the wireframe view. `plateTop` is the height of the plate's top in the model, which seats it at any plate thickness. The KiSwitch models keep their KiCad frame with the PCB's top at z = 0 (5 mm for Cherry MX, 2.2 mm for Choc V1); the origin of our own ones is at the plate's top.
+- Every stabilizer model is a pair for 2U. `spreadStabilizer()` moves its halves apart for wider keys, which stretches the straight wire between them.
+
+This repository only has the final GLB files. Their sources and the scripts that build and check them are in a separate repository, `freecad-keyboard-library`, whose README also describes what kle-ng expects of a file. The Cherry MX models and the Choc V1 switch are converted from KiSwitch. The Choc V1 and Gateron stabilizers are our own, drawn from the manufacturers' drawings, as we found no models with a license that allows to ship them. Choc V2 stabilizers have no model, because we found no drawing of them.
+
+To add a model, build it there, copy it to `public/data/models/`, and add it to the map in `plate-models.ts` and to `public/data/models/LICENSE.txt`.
 
 ## JSCAD Script Preview
 

@@ -127,21 +127,30 @@ export function getLowProfileMaxFilletRadius(type: LowProfileStabType): number {
 }
 
 /**
+ * Distance of each stem from the switch centre, or null when no stabilizer of this
+ * kind is known for the key size: they are only made for 2U to 2.75U and 6.25U.
+ */
+export function getLowProfileStabSpacing(type: LowProfileStabType, keySize: number): number | null {
+  const { spacing, spacebarSpacing } = LOW_PROFILE_STABS[type]
+  if (keySize >= 2 && keySize < 3) return spacing
+  if (Math.abs(keySize - 6.25) < 0.01) return spacebarSpacing
+  return null
+}
+
+/**
  * The outlines (one, or a left and a right one) for a key, counterclockwise and
- * shrunk by `sizeAdjust / 2` on every edge. Null when no stabilizer of this kind is
- * known for the key size: they are only made for 2U to 2.75U and 6.25U.
+ * shrunk by `sizeAdjust / 2` on every edge. Null for a key without a stabilizer.
  */
 export function getLowProfileStabOutlines(
   type: LowProfileStabType,
   keySize: number,
   sizeAdjust = 0,
 ): Point[][] | null {
-  const { spacing, spacebarSpacing, outlines } = LOW_PROFILE_STABS[type]
-  let s: number
-  if (keySize >= 2 && keySize < 3) s = spacing
-  else if (Math.abs(keySize - 6.25) < 0.01) s = spacebarSpacing
-  else return null
-  return outlines(s).map((points) => shrink(counterclockwise(points), sizeAdjust / 2))
+  const s = getLowProfileStabSpacing(type, keySize)
+  if (s === null) return null
+  return LOW_PROFILE_STABS[type]
+    .outlines(s)
+    .map((points) => shrink(counterclockwise(points), sizeAdjust / 2))
 }
 
 function counterclockwise(points: Point[]): Point[] {
