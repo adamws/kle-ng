@@ -1092,15 +1092,18 @@ export const usePcbTracksStore = defineStore('pcbTracks', () => {
    * Esc: cancel a drag, or end the route at its last committed corner (only the
    * part following the cursor goes, as in KiCad; with no corner yet, nothing is
    * drawn), then the selection, then the highlight, then the route tool.
+   * Returns whether there was anything to end.
    */
-  function escape() {
+  function escape(): boolean {
     if (drag.value) cancelDrag()
     else if (route.value) {
       finish()
       viaRefusal.value = null
     } else if (selection.value.length) selection.value = []
     else if (selectedNet.value) selectedNet.value = null
-    else tool.value = 'select'
+    else if (tool.value !== 'select') tool.value = 'select'
+    else return false
+    return true
   }
 
   /** Leaving the editor: nothing in progress survives. */

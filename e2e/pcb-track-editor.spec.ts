@@ -108,14 +108,14 @@ test.describe('PCB Generator track editor', () => {
 
     await page.locator(EDITOR.FIT).hover()
     await expect(tooltip).toHaveText('Zoom to fit')
-    await expect(tooltip).toHaveAttribute('data-popper-placement', 'right')
+    await expect(tooltip).toHaveAttribute('data-popper-placement', 'left')
 
     // nothing to undo yet: disabled, and still explained
     const undo = page.locator('[data-testid="pcb-undo"]')
     await expect(undo).toBeDisabled()
     await undo.hover()
     await expect(tooltip).toHaveText('Undo (Ctrl+Z)')
-    await expect(tooltip).toHaveAttribute('data-popper-placement', 'left')
+    await expect(tooltip).toHaveAttribute('data-popper-placement', 'right')
 
     // the panels' fields and buttons say what they are: no tooltips
     await useTool(page, 'route')
@@ -174,9 +174,9 @@ test.describe('PCB Generator track editor', () => {
     await page.mouse.move(d2.x, d2.y, { steps: 5 })
     await expect(preview).toHaveCount(2)
 
-    // a tool's tooltip opens over the canvas; the canvas still has the pointer
-    const via = (await page.locator('[data-testid="pcb-tool-via"]').boundingBox())!
-    await page.mouse.move(via.x + via.width / 2, via.y + via.height / 2)
+    // a button's tooltip opens over the canvas; the canvas still has the pointer
+    const fit = (await page.locator(EDITOR.FIT).boundingBox())!
+    await page.mouse.move(fit.x + fit.width / 2, fit.y + fit.height / 2)
     await expect(page.locator('.tooltip.show')).toBeVisible()
     const tip = (await page.locator('.tooltip.show').boundingBox())!
     await page.mouse.move(tip.x + tip.width / 2, tip.y + tip.height / 2, { steps: 3 })
@@ -589,7 +589,7 @@ test.describe('PCB Generator track editor', () => {
     await enterPresetMode(page)
     const fitted = await viewBoxWidth(page)
 
-    // the wheel scrolls the page, it never zooms
+    // the wheel scrolls the page
     const start = (await page.locator(EDITOR.CANVAS).boundingBox())!
     await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
     const scrollY = await page.evaluate(() => window.scrollY)
@@ -597,6 +597,21 @@ test.describe('PCB Generator track editor', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollY)
     expect(await viewBoxWidth(page)).toBeCloseTo(fitted, 6)
     await centreCanvas(page)
+
+    // and zooms with Ctrl, at the cursor: the pad stays under it
+    const pad = await padCentre(page, 'SW', '2')
+    await page.mouse.move(pad.x, pad.y)
+    const ctrlScrollY = await page.evaluate(() => window.scrollY)
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -200)
+    await page.keyboard.up('Control')
+    await expect.poll(() => viewBoxWidth(page)).toBeLessThan(fitted)
+    expect(await page.evaluate(() => window.scrollY)).toBe(ctrlScrollY)
+    const zoomedPad = await padCentre(page, 'SW', '2')
+    expect(zoomedPad.x).toBeCloseTo(pad.x, 0)
+    expect(zoomedPad.y).toBeCloseTo(pad.y, 0)
+    await page.locator(EDITOR.FIT).click()
+    await expect.poll(() => viewBoxWidth(page)).toBeCloseTo(fitted, 6)
 
     await page.locator('[data-testid="pcb-zoom-in"]').click()
     await expect.poll(() => viewBoxWidth(page)).toBeCloseTo(fitted / 1.5, 6)
@@ -619,6 +634,55 @@ test.describe('PCB Generator track editor', () => {
 
     await page.locator(EDITOR.FIT).click()
     await expect.poll(() => viewBoxWidth(page)).toBeCloseTo(fitted, 6)
+  })
+
+  test('opens in fullscreen, where the wheel zooms and Esc first ends the route', async ({
+    page,
+  }) => {
+    await openPreview(page)
+    await enterPresetMode(page)
+    const fitted = await viewBoxWidth(page)
+    const inPage = (await page.locator(EDITOR.CANVAS).boundingBox())!
+
+    // the track tools are on the left edge, the view tools on the right
+    const tools = (await page.locator('[data-testid="pcb-tool-route"]').boundingBox())!
+    const view = (await page.locator(EDITOR.FIT).boundingBox())!
+    expect(tools.x).toBeLessThan(inPage.x + 50)
+    expect(view.x).toBeGreaterThan(inPage.x + inPage.width - 50)
+
+    await page.locator('[data-testid="pcb-fullscreen"]').click()
+    const dialog = page.getByRole('dialog', { name: 'PCB Preview' })
+    await expect(dialog).toBeVisible()
+    await expect(page.locator(EDITOR.CANVAS)).toBeFocused()
+    const full = (await page.locator(EDITOR.CANVAS).boundingBox())!
+    expect(full.width).toBeGreaterThan(inPage.width)
+
+    // draw a corner with the keyboard shortcut and the mouse; Esc ends the route, then
+    // leaves the route tool, and only then closes the preview
+    const sw2 = await padCentre(page, 'SW', '2')
+    await page.mouse.move(sw2.x, sw2.y)
+    await page.keyboard.press('x')
+    await expect(page.locator('[data-testid="pcb-route-status"]')).toContainText('Routing SW_D')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-testid="pcb-route-status"]')).toHaveCount(0)
+    await expect(dialog).toBeVisible()
+
+    // the wheel zooms at the cursor: the pad stays under it
+    const before = await viewBoxWidth(page)
+    await page.mouse.wheel(0, -200)
+    await expect.poll(() => viewBoxWidth(page)).toBeLessThan(before)
+    const zoomed = await padCentre(page, 'SW', '2')
+    expect(zoomed.x).toBeCloseTo(sw2.x, 0)
+    expect(zoomed.y).toBeCloseTo(sw2.y, 0)
+    await page.locator(EDITOR.FIT).click()
+
+    await page.locator(EDITOR.CANVAS).focus()
+    await expect(async () => {
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0, { timeout: 200 })
+    }).toPass()
+    // the view fits the page's canvas again
+    await expect.poll(() => viewBoxWidth(page)).toBeCloseTo(fitted, 3)
   })
 
   test('is unavailable for a back-side switch', async ({ page }) => {

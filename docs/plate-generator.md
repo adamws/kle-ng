@@ -226,19 +226,28 @@ _The same 5 mm plate from the back: one pocket holds both housings and the wire.
 Costar, Alps and Kailh Choc V2 pockets have not been validated: they are only as large as the cutouts. The Choc V1 and Gateron Low Profile pockets follow the manufacturers' drawings. Check them against your actual stabilizers before manufacturing.
 :::
 
-## 3D Preview {#3d-preview}
+## Preview {#preview}
 
-The 3D preview displays a rendered view of the plate geometry. The bottom-right corner contains controls for visualization:
+The results have three tabs: **2D** with the cutouts and the outline, **3D** with the finished plate, and **JSCAD** with the script. They work like the preview of the PCB Generator: the tools are in the toolbar on the right edge, warnings lie over the bottom, and the status bar shows what the mouse does and the size of the plate.
 
+- **Zoom in**, **Zoom out** — Or hold `Ctrl` (or `Cmd`) and turn the mouse wheel, or pinch on a trackpad. Without the key the wheel scrolls the page, except in fullscreen, where it zooms
+- **Zoom to fit** (2D) — Shows the whole plate again. To pan, drag with the middle mouse button (the scroll wheel), as in the PCB Generator
+- **Copy to clipboard** (JSCAD) — Copies the script
+- **Fullscreen** — Opens the preview over the whole page. Press **Esc** or the same button to return
+
+### 3D Preview {#3d-preview}
+
+Drag to rotate the plate, and drag with the middle (or right) button to pan. The toolbar also has:
+
+- **Reset view** (house icon) — Returns the camera to the auto-fit position
 - **Solid** — Renders the plate as a solid mesh (default view)
 - **Wireframe** — Renders the plate in wireframe mode, useful for inspecting internal geometry and backside features
-- **Reset view** — Button to reset the camera to the auto-fit position
-- **Switches & stabilizers** — Shows 3D models of the switches and stabilizers where they sit in the plate, to check clearances. In the wireframe view they are outlines too. They are for the preview only and are not exported
+- **Switches & stabilizers** (keyboard icon) — Shows 3D models of the switches and stabilizers where they sit in the plate, to check clearances. In the wireframe view they are outlines too. They are for the preview only and are not exported
 
-There are models for Cherry MX and Kailh Choc V1 (CPG1350) switches, for Cherry MX PCB mount stabilizers, which are shown with every Cherry MX stabilizer cutout, and for Kailh Choc V1 and Gateron Low Profile stabilizers. When the plate has nothing with a model, the checkbox is disabled and its tooltip says why. When only the switches or only the stabilizers have one, the others are left out. Rotary encoders have no model. The low-profile stabilizers are simplified models made from the manufacturers' drawings, the others come from [KiSwitch](https://github.com/kiswitch/kiswitch), MIT license.
+There are models for Cherry MX and Kailh Choc V1 (CPG1350) switches, for Cherry MX PCB mount stabilizers, which are shown with every Cherry MX stabilizer cutout, and for Kailh Choc V1 and Gateron Low Profile stabilizers. When the plate has nothing with a model, the button is disabled and its tooltip says why. When only the switches or only the stabilizers have one, the others are left out. Rotary encoders have no model. The low-profile stabilizers are simplified models made from the manufacturers' drawings, the others come from [KiSwitch](https://github.com/kiswitch/kiswitch), MIT license.
 
-<img src="/plate-generator-3d-preview-light.png" class="docs-screenshot light-only" alt="Plate Generator with the 3D results tab open, showing a solid plate with switch and stabilizer cutouts and the Solid, Wireframe and Reset view controls" />
-<img src="/plate-generator-3d-preview-dark.png" class="docs-screenshot dark-only" alt="Plate Generator with the 3D results tab open, showing a solid plate with switch and stabilizer cutouts and the Solid, Wireframe and Reset view controls" />
+<img src="/plate-generator-3d-preview-light.png" class="docs-screenshot light-only" alt="Plate Generator with the 3D results tab open, showing a solid plate with switch and stabilizer cutouts, the toolbar on the right edge and the status bar with the plate's size" />
+<img src="/plate-generator-3d-preview-dark.png" class="docs-screenshot dark-only" alt="Plate Generator with the 3D results tab open, showing a solid plate with switch and stabilizer cutouts, the toolbar on the right edge and the status bar with the plate's size" />
 
 The 3D view needs an outline. While **Outline** is set to **None**, the 3D tab asks you to enable one, and the **Download STL** and **Download JSCAD** buttons are hidden.
 
@@ -334,7 +343,7 @@ All sections and fields are optional — omitted fields fall back to defaults. H
 
 The exported JSCAD file uses **OpenJSCAD v2** format. Open it in the online viewer at [openjscad.xyz](https://openjscad.xyz/).
 
-After generating a plate, the JSCAD script is shown in the results area. The script preview editor includes an expand button in its bottom-right corner. Click it to open the full script in a read-only modal dialog — useful for inspecting longer scripts or copying the script text.
+After generating a plate, the JSCAD script is shown in the results area. Use **Fullscreen** in its toolbar to read the full script over the whole page, and **Copy to clipboard** to copy it.
 
 ## Using Ghost Keys to Shape the Outline
 

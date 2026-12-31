@@ -8,21 +8,32 @@ import {
 } from '@/utils/plate/plate-models'
 import type { PlateComponents } from '@/types/plate'
 import type * as THREE from 'three'
-import BiArrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.svg'
+import { formatPlateSize } from '@/utils/plate/plate-size'
+import { vTooltip } from '@/directives/vTooltip'
+import PreviewFullscreenButton from './PreviewFullscreenButton.vue'
+import { wheelZooms } from '@/composables/usePanZoom'
+import BiBox from 'bootstrap-icons/icons/box.svg'
+import BiBoxFill from 'bootstrap-icons/icons/box-fill.svg'
 import BiExclamationTriangle from 'bootstrap-icons/icons/exclamation-triangle.svg'
+import BiHouse from 'bootstrap-icons/icons/house.svg'
+import BiKeyboard from 'bootstrap-icons/icons/keyboard.svg'
+import BiZoomIn from 'bootstrap-icons/icons/zoom-in.svg'
+import BiZoomOut from 'bootstrap-icons/icons/zoom-out.svg'
 
 const props = defineProps<{
   stlData: string | undefined
   components?: PlateComponents
-  generating: boolean
   visible: boolean
+  expanded: boolean
 }>()
+defineEmits<{ toggleExpanded: [] }>()
 
 const containerRef = ref<HTMLDivElement>()
 const canvasRef = ref<HTMLCanvasElement>()
 const threeReady = ref(false)
 const webglError = ref(false)
-const controlsActive = ref(false)
+const plateSize = ref('')
+const canvasShown = computed(() => threeReady.value && !webglError.value && !!props.stlData)
 const viewMode = ref<'solid' | 'wireframe'>('solid')
 
 // Switch and stabilizer models. The choice is kept while there is no model for
@@ -40,9 +51,12 @@ const modelsShown = computed({
 })
 const modelsTooltip = computed(() =>
   modelsFailed.value
-    ? 'The 3D models could not be loaded. Tick the box to try again'
+    ? 'The 3D models could not be loaded. Click to try again'
     : modelAvailability.value.explanation,
 )
+
+/** Across the shorter side of the view, degrees. */
+const FIELD_OF_VIEW = 45
 
 // Three.js scene state
 let renderer: THREE.WebGLRenderer | null = null
@@ -59,8 +73,6 @@ let modelsUpdate = 0
 let rafId: number | null = null
 let resizeObserver: ResizeObserver | null = null
 let themeObserver: MutationObserver | null = null
-let canvasActivateHandler: (() => void) | null = null
-let documentDeactivateHandler: ((e: PointerEvent) => void) | null = null
 
 // Initial camera state for reset
 let initialCameraPosition: [number, number, number] | null = null
@@ -167,9 +179,7 @@ onMounted(async () => {
   }
 })
 
-onUnmounted(() => {
-  disposeScene()
-})
+onUnmounted(disposeScene)
 
 // Watch for stlData changes — re-render
 watch(
@@ -191,6 +201,7 @@ watch(
 )
 
 watch(viewMode, applyViewMode)
+watch(() => props.expanded, applyWheelZoom)
 watch([modelsShown, viewMode, () => props.components], updateModels)
 
 // Watch visible prop — pause/resume RAF
@@ -247,7 +258,6 @@ async function setupScene() {
   // Save current camera state before disposal so we can restore it after rebuild
   let savedCameraPosition: [number, number, number] | null = null
   let savedTarget: [number, number, number] | null = null
-  const savedControlsActive = controlsActive.value
   if (camera && controls) {
     savedCameraPosition = [camera.position.x, camera.position.y, camera.position.z]
     savedTarget = [controls.target.x, controls.target.y, controls.target.z]
@@ -287,7 +297,8 @@ async function setupScene() {
   scene = new THREE.Scene()
 
   // Create camera
-  camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 10000)
+  camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 10000)
+  setCameraAspect(width / height)
 
   // Lights
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.6)
@@ -326,6 +337,7 @@ async function setupScene() {
   const size = new THREE.Vector3()
   box.getSize(size)
   const maxDim = Math.max(size.x, size.y, size.z)
+  plateSize.value = formatPlateSize(size.x, size.y, size.z)
 
   // Store initial state for reset button (always the auto-fit view)
   initialCameraPosition = [center.x, center.y, center.z + maxDim * 1.5]
@@ -335,6 +347,11 @@ async function setupScene() {
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
   controls.dampingFactor = 0.05
+  controls.minDistance = maxDim * 0.05
+  controls.maxDistance = maxDim * 10
+  // the middle button pans, as in the 2D view and the PCB preview
+  controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN
+  applyWheelZoom()
 
   if (savedCameraPosition && savedTarget) {
     // Restore user's previous navigation state
@@ -348,24 +365,6 @@ async function setupScene() {
   }
   controls.update()
 
-  // Restore controls active state; disable if user hadn't activated yet
-  if (savedControlsActive) {
-    activateControls()
-  } else {
-    controls.enabled = false
-    canvasRef.value!.style.touchAction = 'auto'
-  }
-
-  canvasActivateHandler = () => activateControls()
-  canvasRef.value!.addEventListener('pointerdown', canvasActivateHandler)
-
-  documentDeactivateHandler = (e: PointerEvent) => {
-    if (controlsActive.value && !containerRef.value?.contains(e.target as Node)) {
-      deactivateControls()
-    }
-  }
-  document.addEventListener('pointerdown', documentDeactivateHandler)
-
   // ResizeObserver
   resizeObserver = new ResizeObserver(() => {
     if (!renderer || !camera || !containerRef.value) return
@@ -373,8 +372,7 @@ async function setupScene() {
     const h = containerRef.value.offsetHeight
     if (w === 0 || h === 0) return
     renderer.setSize(w, h)
-    camera.aspect = w / h
-    camera.updateProjectionMatrix()
+    setCameraAspect(w / h)
   })
   resizeObserver.observe(container)
 
@@ -387,6 +385,15 @@ async function setupScene() {
 
   // Start render loop
   startRaf()
+}
+
+/** The field of view is the vertical one: widen it in portrait, or the sides are cut off. */
+function setCameraAspect(aspect: number) {
+  if (!camera) return
+  const halfAngle = (FIELD_OF_VIEW * Math.PI) / 360
+  camera.aspect = aspect
+  camera.fov = (Math.atan(Math.tan(halfAngle) / Math.min(aspect, 1)) * 360) / Math.PI
+  camera.updateProjectionMatrix()
 }
 
 function startRaf() {
@@ -424,18 +431,24 @@ function disposeMesh() {
   }
 }
 
-function activateControls() {
-  if (!controls || controlsActive.value) return
-  controlsActive.value = true
-  controls.enabled = true
-  if (canvasRef.value) canvasRef.value.style.touchAction = 'none'
+/** Only in fullscreen: in the page the wheel scrolls, as over the PCB preview. */
+function applyWheelZoom() {
+  if (controls) controls.enableZoom = props.expanded
 }
 
-function deactivateControls() {
-  if (!controls) return
-  controlsActive.value = false
-  controls.enabled = false
-  if (canvasRef.value) canvasRef.value.style.touchAction = 'auto'
+/** Before OrbitControls gets the wheel: Ctrl+wheel zooms in the page too. */
+function onWheelCapture(event: WheelEvent) {
+  if (controls) controls.enableZoom = wheelZooms(event, props.expanded)
+}
+
+/** Moves the camera toward the point it looks at (toolbar buttons). */
+function zoomBy(factor: number) {
+  if (!camera || !controls) return
+  const offset = camera.position.clone().sub(controls.target)
+  const { minDistance, maxDistance } = controls
+  offset.setLength(Math.min(Math.max(offset.length() / factor, minDistance), maxDistance))
+  camera.position.copy(controls.target).add(offset)
+  controls.update()
 }
 
 function resetView() {
@@ -452,16 +465,8 @@ function disposeScene() {
   resizeObserver?.disconnect()
   resizeObserver = null
   disposeMesh()
-  deactivateControls()
-  document.removeEventListener('pointerdown', documentDeactivateHandler!)
-  documentDeactivateHandler = null
-  if (canvasRef.value && canvasActivateHandler) {
-    canvasRef.value.removeEventListener('pointerdown', canvasActivateHandler)
-  }
-  canvasActivateHandler = null
   controls?.dispose()
   controls = null
-  controlsActive.value = false
   renderer?.dispose()
   renderer = null
   scene = null
@@ -472,115 +477,166 @@ function disposeScene() {
 </script>
 
 <template>
-  <div ref="containerRef" class="plate-3d-preview">
-    <!-- Loading Three.js -->
-    <div v-if="!threeReady" class="preview-placeholder">
-      <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-      Loading 3D engine&hellip;
-    </div>
-
-    <!-- WebGL error -->
-    <div v-else-if="webglError" class="preview-placeholder" data-testid="plate-3d-webgl-warning">
-      <div class="alert alert-warning mb-0 mx-3 text-center" role="alert">
-        <BiExclamationTriangle class="me-1" />
-        3D preview is unavailable: WebGL 2 could not be initialized. Check that your browser
-        supports WebGL 2 and that hardware acceleration is enabled, or that too many tabs are not
-        using WebGL. Plate generation and export are not affected.
-      </div>
-    </div>
-
-    <!-- No STL (outline disabled) -->
-    <div v-else-if="!stlData" class="preview-placeholder">
-      Enable Outline and Generate to preview 3D
-    </div>
-
-    <!-- Three.js canvas -->
-    <canvas
-      ref="canvasRef"
-      v-show="threeReady && !webglError && !!stlData"
-      class="three-canvas"
-      data-testid="plate-3d-canvas"
-    />
-
-    <!-- Click-to-activate overlay (shown when canvas is ready but controls not yet active) -->
-    <div
-      v-if="threeReady && !webglError && !!stlData && !controlsActive"
-      class="activate-overlay"
-      @pointerdown.stop="activateControls"
-    >
-      <span class="activate-hint">Click to navigate</span>
-    </div>
-
-    <!-- View mode toggle + reset view -->
-    <div v-if="threeReady && !webglError && !!stlData" class="canvas-controls">
-      <!-- the title is on the wrapper: a disabled input shows no tooltip in some browsers -->
+  <div class="plate-view">
+    <div class="plate-view-canvas">
       <div
-        class="models-toggle form-check mb-0"
-        :title="modelsTooltip"
-        data-testid="plate-3d-models"
+        ref="containerRef"
+        class="plate-3d-preview"
+        @wheel.capture="onWheelCapture"
+        @wheel="applyWheelZoom"
       >
-        <input
-          id="plate-3d-models-toggle"
-          v-model="modelsShown"
-          type="checkbox"
-          class="form-check-input"
-          :disabled="!modelAvailability.available"
-          aria-describedby="plate-3d-models-explanation"
-        />
-        <label class="form-check-label" for="plate-3d-models-toggle"
-          >Switches &amp; stabilizers</label
+        <!-- Loading Three.js -->
+        <div v-if="!threeReady" class="preview-placeholder">
+          <span
+            class="spinner-border spinner-border-sm me-2"
+            role="status"
+            aria-hidden="true"
+          ></span>
+          Loading 3D engine&hellip;
+        </div>
+
+        <!-- WebGL error -->
+        <div
+          v-else-if="webglError"
+          class="preview-placeholder"
+          data-testid="plate-3d-webgl-warning"
         >
-        <span id="plate-3d-models-explanation" class="visually-hidden">{{ modelsTooltip }}</span>
-        <span
-          v-if="modelsLoading"
-          class="spinner-border spinner-border-sm ms-2"
-          role="status"
-          aria-label="Loading 3D models"
-        ></span>
+          <div class="alert alert-warning mb-0 mx-3 text-center" role="alert">
+            <BiExclamationTriangle class="me-1" />
+            3D preview is unavailable: WebGL 2 could not be initialized. Check that your browser
+            supports WebGL 2 and that hardware acceleration is enabled, or that too many tabs are
+            not using WebGL. Plate generation and export are not affected.
+          </div>
+        </div>
+
+        <!-- No STL (outline disabled) -->
+        <div v-else-if="!stlData" class="preview-placeholder">
+          Enable Outline and Generate to preview 3D
+        </div>
+
+        <!-- Three.js canvas -->
+        <canvas
+          ref="canvasRef"
+          v-show="canvasShown"
+          class="three-canvas"
+          data-testid="plate-3d-canvas"
+          @mousedown.middle.prevent
+        />
       </div>
-      <div class="btn-group btn-group-sm" role="group" aria-label="3D view controls">
-        <input
-          id="view-solid"
-          v-model="viewMode"
-          type="radio"
-          class="btn-check"
-          value="solid"
-          autocomplete="off"
-        />
-        <label class="btn btn-secondary" for="view-solid">Solid</label>
-        <input
-          id="view-wireframe"
-          v-model="viewMode"
-          type="radio"
-          class="btn-check"
-          value="wireframe"
-          autocomplete="off"
-        />
-        <label class="btn btn-secondary" for="view-wireframe">Wireframe</label>
+
+      <div
+        class="canvas-toolstrip canvas-toolstrip-right"
+        role="toolbar"
+        aria-label="View"
+        aria-orientation="vertical"
+      >
         <button
-          class="btn btn-secondary d-flex align-items-center"
-          title="Reset view"
+          type="button"
+          class="btn btn-sm btn-toggle"
+          :disabled="!canvasShown"
+          aria-label="Zoom in"
+          v-tooltip:left="'Zoom in'"
+          data-testid="plate-3d-zoom-in"
+          @click="zoomBy(1.5)"
+        >
+          <BiZoomIn />
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-toggle"
+          :disabled="!canvasShown"
+          aria-label="Zoom out"
+          v-tooltip:left="'Zoom out'"
+          data-testid="plate-3d-zoom-out"
+          @click="zoomBy(1 / 1.5)"
+        >
+          <BiZoomOut />
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-toggle"
+          :disabled="!canvasShown"
+          aria-label="Reset view"
+          v-tooltip:left="'Reset view'"
+          data-testid="plate-3d-reset"
           @click="resetView"
         >
-          <BiArrowCounterclockwise />
+          <BiHouse />
         </button>
+        <span class="canvas-toolstrip-separator" aria-hidden="true"></span>
+        <button
+          type="button"
+          class="btn btn-sm btn-toggle"
+          :disabled="!canvasShown"
+          :aria-pressed="viewMode === 'solid'"
+          aria-label="Solid"
+          v-tooltip:left="'Solid'"
+          data-testid="plate-3d-solid"
+          @click="viewMode = 'solid'"
+        >
+          <BiBoxFill />
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-toggle"
+          :disabled="!canvasShown"
+          :aria-pressed="viewMode === 'wireframe'"
+          aria-label="Wireframe"
+          v-tooltip:left="'Wireframe'"
+          data-testid="plate-3d-wireframe"
+          @click="viewMode = 'wireframe'"
+        >
+          <BiBox />
+        </button>
+        <span class="canvas-toolstrip-separator" aria-hidden="true"></span>
+        <button
+          type="button"
+          class="btn btn-sm btn-toggle"
+          :disabled="!canvasShown || !modelAvailability.available"
+          :aria-pressed="modelsShown"
+          aria-label="Switches &amp; stabilizers"
+          aria-describedby="plate-3d-models-explanation"
+          v-tooltip:left="modelsTooltip"
+          data-testid="plate-3d-models-toggle"
+          @click="modelsShown = !modelsShown"
+        >
+          <span
+            v-if="modelsLoading"
+            class="spinner-border spinner-border-sm"
+            role="status"
+            aria-label="Loading 3D models"
+          ></span>
+          <BiKeyboard v-else />
+        </button>
+        <span id="plate-3d-models-explanation" class="visually-hidden">{{ modelsTooltip }}</span>
+        <PreviewFullscreenButton
+          :expanded="expanded"
+          data-testid="plate-3d-fullscreen"
+          @toggle="$emit('toggleExpanded')"
+        />
       </div>
     </div>
 
-    <!-- Regenerating overlay -->
-    <div v-if="generating && stlData" class="regenerating-overlay">
-      <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+    <div class="canvas-status-bar">
+      <span class="canvas-status-hint">
+        <template v-if="canvasShown"
+          >drag: rotate · middle-drag: pan · {{ expanded ? 'wheel' : 'Ctrl+wheel' }}: zoom</template
+        >
+      </span>
+      <span v-if="canvasShown" class="canvas-status-field" data-testid="plate-3d-size">
+        <span class="canvas-status-label">size</span>{{ plateSize }}
+      </span>
     </div>
   </div>
 </template>
 
 <style scoped>
 .plate-3d-preview {
+  position: relative;
   width: 100%;
   height: 100%;
-  position: relative;
-  background: var(--bs-tertiary-bg);
-  border-radius: 4px;
+  /* read for the scene's background */
+  background: var(--bs-body-bg);
   overflow: hidden;
 }
 
@@ -598,50 +654,10 @@ function disposeScene() {
   display: block;
   width: 100%;
   height: 100%;
+  cursor: grab;
 }
 
-.canvas-controls {
-  position: absolute;
-  bottom: 8px;
-  right: 8px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.models-toggle {
-  background: var(--bs-body-bg);
-  border-radius: 4px;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  padding: 4px 10px 4px calc(10px + 1.5em);
-}
-
-.activate-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 32px;
-  cursor: pointer;
-}
-
-.activate-hint {
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-  font-size: 0.75rem;
-  border-radius: 4px;
-  padding: 4px 10px;
-}
-
-.regenerating-overlay {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  background: rgba(0, 0, 0, 0.5);
-  border-radius: 4px;
-  padding: 4px 6px;
-  color: #fff;
+.three-canvas:active {
+  cursor: grabbing;
 }
 </style>

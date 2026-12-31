@@ -1,6 +1,6 @@
 <!--
   TrackEditorTools: the track editor's tools in a vertical strip docked on the
-  canvas's right edge, like KiCad's right toolbar (Select, Route tracks, Add
+  canvas's left edge, across from the view tools (Select, Route tracks, Add
   vias), with undo, redo and Clear apart at its foot. Icons only; the tooltips
   name them and list their shortcuts. The Via tool places free vias; while
   routing it is disabled and V places a via at the cursor instead. The buttons
@@ -24,7 +24,7 @@ const { tool, isRouting, presetItems, canUndo, canRedo } = storeToRefs(tracks)
 
 <template>
   <div
-    class="pcb-toolstrip pcb-toolstrip-right"
+    class="canvas-toolstrip canvas-toolstrip-left"
     role="toolbar"
     aria-label="Tools"
     aria-orientation="vertical"
@@ -36,7 +36,7 @@ const { tool, isRouting, presetItems, canUndo, canRedo } = storeToRefs(tracks)
       class="btn btn-sm btn-toggle"
       :aria-pressed="tool === 'select'"
       aria-label="Select"
-      v-tooltip:left="
+      v-tooltip:right="
         'Select tracks (click, Shift+click, drag a box); click a pad to highlight its net, or an unrouted pad to start a track'
       "
       data-testid="pcb-tool-select"
@@ -49,7 +49,7 @@ const { tool, isRouting, presetItems, canUndo, canRedo } = storeToRefs(tracks)
       class="btn btn-sm btn-toggle"
       :aria-pressed="tool === 'route'"
       aria-label="Route tracks"
-      v-tooltip:left="'Route tracks (X)'"
+      v-tooltip:right="'Route tracks (X)'"
       data-testid="pcb-tool-route"
       @click="tracks.setTool('route')"
     >
@@ -61,7 +61,7 @@ const { tool, isRouting, presetItems, canUndo, canRedo } = storeToRefs(tracks)
       :aria-pressed="tool === 'via'"
       :disabled="isRouting"
       aria-label="Add vias"
-      v-tooltip:left="
+      v-tooltip:right="
         isRouting
           ? 'While routing, press V to place a via at the cursor and continue on the other layer'
           : 'Add vias: click to place one (Esc: back to Select)'
@@ -77,7 +77,7 @@ const { tool, isRouting, presetItems, canUndo, canRedo } = storeToRefs(tracks)
       class="btn btn-sm btn-toggle history-btn"
       :disabled="!canUndo"
       aria-label="Undo"
-      v-tooltip:left="'Undo (Ctrl+Z)'"
+      v-tooltip:right="'Undo (Ctrl+Z)'"
       data-testid="pcb-undo"
       @mousedown.prevent
       @click="tracks.undo()"
@@ -89,20 +89,20 @@ const { tool, isRouting, presetItems, canUndo, canRedo } = storeToRefs(tracks)
       class="btn btn-sm btn-toggle"
       :disabled="!canRedo"
       aria-label="Redo"
-      v-tooltip:left="'Redo (Ctrl+Shift+Z, Ctrl+Y)'"
+      v-tooltip:right="'Redo (Ctrl+Shift+Z, Ctrl+Y)'"
       data-testid="pcb-redo"
       @mousedown.prevent
       @click="tracks.redo()"
     >
       <BiRedo />
     </button>
-    <span class="pcb-toolstrip-separator" aria-hidden="true"></span>
+    <span class="canvas-toolstrip-separator" aria-hidden="true"></span>
     <button
       type="button"
       class="btn btn-sm btn-outline-danger"
       :disabled="!presetItems.length"
       aria-label="Clear"
-      v-tooltip:left="'Clear: remove all tracks (Ctrl+Z brings them back)'"
+      v-tooltip:right="'Clear: remove all tracks (Ctrl+Z brings them back)'"
       data-testid="pcb-clear-tracks"
       @mousedown.prevent
       @click="tracks.clearAll()"

@@ -32,7 +32,7 @@ describe('Plate3DPreview', () => {
     })
 
     const wrapper = mount(Plate3DPreview, {
-      props: { stlData: 'solid x\nendsolid x', generating: false, visible: true },
+      props: { stlData: 'solid x\nendsolid x', visible: true, expanded: false },
     })
     await flushPromises()
 
@@ -51,7 +51,7 @@ describe('Plate3DPreview', () => {
     })
 
     const wrapper = mount(Plate3DPreview, {
-      props: { stlData: 'solid x\nendsolid x', generating: false, visible: true },
+      props: { stlData: 'solid x\nendsolid x', visible: true, expanded: false },
     })
     await flushPromises()
 
@@ -71,35 +71,36 @@ describe('Plate3DPreview', () => {
       getThreeMock.mockResolvedValue({ THREE: {}, STLLoader: vi.fn(), OrbitControls: vi.fn() })
       // hidden, so no scene is set up: only the controls are of interest
       const wrapper = mount(Plate3DPreview, {
-        props: { stlData: 'solid x', components, generating: false, visible: false },
+        props: { stlData: 'solid x', components, visible: false, expanded: false },
       })
       await flushPromises()
       return {
         wrapper,
-        checkbox: () => wrapper.find<HTMLInputElement>('#plate-3d-models-toggle').element,
-        tooltip: () => wrapper.find('[data-testid="plate-3d-models"]').attributes('title'),
+        toggle: () =>
+          wrapper.find<HTMLButtonElement>('[data-testid="plate-3d-models-toggle"]').element,
+        explanation: () => wrapper.find('#plate-3d-models-explanation').text(),
       }
     }
 
-    it('starts unticked and enabled when there is a model', async () => {
-      const { checkbox, tooltip } = await mountPreview(plate('cherry-mx-basic'))
-      expect(checkbox().checked).toBe(false)
-      expect(checkbox().disabled).toBe(false)
-      expect(tooltip()).toBe('Show 3D models of the switches in the plate')
+    it('starts off and enabled when there is a model', async () => {
+      const { toggle, explanation } = await mountPreview(plate('cherry-mx-basic'))
+      expect(toggle().getAttribute('aria-pressed')).toBe('false')
+      expect(toggle().disabled).toBe(false)
+      expect(explanation()).toBe('Show 3D models of the switches in the plate')
     })
 
     it('is disabled with a reason without a model, and remembers the choice', async () => {
-      const { wrapper, checkbox, tooltip } = await mountPreview(plate('cherry-mx-basic'))
-      await wrapper.find('#plate-3d-models-toggle').setValue(true)
+      const { wrapper, toggle, explanation } = await mountPreview(plate('cherry-mx-basic'))
+      await wrapper.find('[data-testid="plate-3d-models-toggle"]').trigger('click')
 
       await wrapper.setProps({ components: plate('omron-b3g') })
-      expect(checkbox().disabled).toBe(true)
-      expect(checkbox().checked).toBe(false)
-      expect(tooltip()).toBe('No 3D model available for Omron B3G/B3G-S switches')
+      expect(toggle().disabled).toBe(true)
+      expect(toggle().getAttribute('aria-pressed')).toBe('false')
+      expect(explanation()).toBe('No 3D model available for Omron B3G/B3G-S switches')
 
       await wrapper.setProps({ components: plate('kailh-choc-cpg1350') })
-      expect(checkbox().disabled).toBe(false)
-      expect(checkbox().checked).toBe(true)
+      expect(toggle().disabled).toBe(false)
+      expect(toggle().getAttribute('aria-pressed')).toBe('true')
     })
   })
 })

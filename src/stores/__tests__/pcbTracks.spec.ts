@@ -158,9 +158,13 @@ describe('pcbTracks store', () => {
     tracks.setCursor(SW2)
     tracks.click(null)
     tracks.setCursor({ x: 0.5, y: -3 })
-    tracks.escape()
+    expect(tracks.escape()).toBe(true)
     expect(tracks.isRouting).toBe(false)
     expect(pcb.settings.trackPreset).toBeUndefined()
+    // then the route tool; after that Esc has nothing left to end
+    expect(tracks.escape()).toBe(true)
+    expect(tracks.tool).toBe('select')
+    expect(tracks.escape()).toBe(false)
   })
 
   it('finishes with End at the last corner and orders items outward from a pad', () => {

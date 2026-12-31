@@ -54,7 +54,7 @@ test.describe('Plate Generator', () => {
 
     const warning = page.locator(PG.SPACING_WARNING)
     await expect(warning).toBeHidden()
-    const preview = page.locator('.svg-preview-container')
+    const preview = page.locator(PG.SVG_PREVIEW)
     const boxBefore = (await preview.boundingBox())!
 
     await page.locator('#cutoutType').selectOption('kailh-choc-cpg1350')
@@ -69,10 +69,8 @@ test.describe('Plate Generator', () => {
     expect(warningBox.y + warningBox.height).toBeLessThan(box.y + box.height)
 
     // 3 keys: two spacings and a 14 mm cutout, plus the 5 mm margins
-    const width = () =>
-      page
-        .locator(`${PG.SVG_PREVIEW} svg`)
-        .evaluate((svg) => (svg as SVGSVGElement).viewBox.baseVal.width)
+    const width = async () =>
+      Number((await page.locator(PG.SIZE_2D).textContent())!.match(/([\d.]+) ×/)![1])
     const widthBefore = await width()
     await page.locator(PG.SPACING_APPLY_BTN).click()
     await expect(warning).toBeHidden()
@@ -150,7 +148,90 @@ test.describe('Plate Generator', () => {
     await page.locator(PG.RESULTS_TAB_3D).click()
 
     // Three.js canvas must be visible (shown once STL data is ready and threeReady=true)
-    await expect(page.locator(PG.THREE_CANVAS)).toBeVisible({ timeout: 15000 })
+    const threeCanvas = page.locator(PG.THREE_CANVAS)
+    await expect(threeCanvas).toBeVisible({ timeout: 15000 })
+
+    // Fullscreen fills the page up to its tabs and status bar, and Escape restores the size
+    const before = (await threeCanvas.boundingBox())!
+    await page.locator(PG.FULLSCREEN_BTN).click()
+    const { width, height } = page.viewportSize()!
+    const canvasSize = async () => (await threeCanvas.boundingBox())!
+    await expect.poll(async () => (await canvasSize()).width).toBeGreaterThan(width * 0.9)
+    await expect.poll(async () => (await canvasSize()).height).toBeGreaterThan(height * 0.7)
+    await page.keyboard.press('Escape')
+    await expect.poll(async () => (await canvasSize()).width).toBeCloseTo(before.width, 0)
+    await expect.poll(async () => (await canvasSize()).height).toBeCloseTo(before.height, 0)
+  })
+
+  test('zooms and pans the previews, and leaves the wheel to the page', async ({ page }) => {
+    const editor = new KeyboardEditorPage(page)
+    await editor.goto()
+    const canvas = new CanvasTestHelper(page)
+    await canvas.loadJsonLayout(JSON.stringify([['A', 'B', 'C']]))
+    const helper = new PlateGeneratorHelper(page)
+    await helper.expandSection()
+    await helper.enableOutline('rectangular')
+    await helper.generateAndWait()
+
+    const drag = async (selector: string, button: 'left' | 'middle') => {
+      const box = (await page.locator(selector).boundingBox())!
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+      await page.mouse.move(x, y)
+      await page.mouse.down({ button })
+      await page.mouse.move(x + 60, y + 30, { steps: 4 })
+      await page.mouse.up({ button })
+    }
+
+    // 2D
+    const plate2d = `${PG.SVG_PREVIEW} svg.plate-svg`
+    const viewBox = () => page.locator(plate2d).getAttribute('viewBox')
+    const fitted = await viewBox()
+    await page.locator(PG.ZOOM_IN_2D).click()
+    const zoomed = await viewBox()
+    expect(zoomed).not.toBe(fitted)
+    // as in the PCB preview: the middle button pans, the left one doesn't
+    await drag(plate2d, 'left')
+    expect(await viewBox()).toBe(zoomed)
+    await drag(plate2d, 'middle')
+    const panned = await viewBox()
+    expect(panned).not.toBe(zoomed)
+    const scrollBefore = await page.evaluate(() => window.scrollY)
+    await page.mouse.wheel(0, -200)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(scrollBefore)
+    expect(await viewBox()).toBe(panned)
+    const ctrlWheel = async (selector: string) => {
+      await page.locator(selector).hover()
+      await page.keyboard.down('Control')
+      await page.mouse.wheel(0, -200)
+      await page.keyboard.up('Control')
+    }
+    await ctrlWheel(plate2d)
+    await expect.poll(viewBox).not.toBe(panned)
+    await page.locator(PG.ZOOM_FIT_2D).click()
+    expect(await viewBox()).toBe(fitted)
+
+    // 3D: works without a click to activate it first
+    await page.locator(PG.RESULTS_TAB_3D).click()
+    const plate3d = page.locator(PG.THREE_CANVAS)
+    await expect(page.locator(PG.ZOOM_IN_3D)).toBeEnabled({ timeout: 15000 })
+    const changed = async (action: () => Promise<void>) => {
+      const before = await plate3d.screenshot()
+      await action()
+      await expect
+        .poll(async () => (await plate3d.screenshot()).equals(before), { timeout: 10000 })
+        .toBe(false)
+    }
+    await expect(plate3d).toBeVisible()
+    await page.waitForTimeout(500)
+    await changed(() => drag(PG.THREE_CANVAS, 'left'))
+    await changed(() => drag(PG.THREE_CANVAS, 'middle'))
+    await changed(() => page.locator(PG.RESET_3D).click())
+    await changed(() => page.locator(PG.ZOOM_IN_3D).click())
+    await changed(() => ctrlWheel(PG.THREE_CANVAS))
+    // without Ctrl the wheel still scrolls the page
+    const scroll3d = await page.evaluate(() => window.scrollY)
+    await page.mouse.wheel(0, -100)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(scroll3d)
   })
 
   test('shows switch and stabilizer models in the 3D preview', async ({ page }) => {
@@ -169,7 +250,7 @@ test.describe('Plate Generator', () => {
     const preview = page.locator(PG.THREE_CANVAS)
     const toggle = page.locator(PG.MODELS_TOGGLE)
     await expect(toggle).toBeEnabled({ timeout: 15000 })
-    await expect(toggle).not.toBeChecked()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     const without = await preview.screenshot()
 
     const loaded = Promise.all(
@@ -177,19 +258,19 @@ test.describe('Plate Generator', () => {
         page.waitForResponse((r) => r.url().endsWith(`/data/models/${name}.glb`) && r.ok()),
       ),
     )
-    await toggle.check()
+    await toggle.click()
     await loaded
     await expect
       .poll(async () => (await preview.screenshot()).equals(without), { timeout: 15000 })
       .toBe(false)
-    await expect(toggle).toBeChecked()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
 
-    // In the wireframe view too, ticking the box adds something to the plate
-    await page.locator('label[for="view-wireframe"]').click()
-    await toggle.uncheck()
+    // In the wireframe view too, switching them on adds something to the plate
+    await page.locator(PG.WIREFRAME_BTN).click()
+    await toggle.click()
     await page.mouse.move(0, 0)
     const plateOnly = await preview.screenshot()
-    await toggle.check()
+    await toggle.click()
     await page.mouse.move(0, 0)
     await expect
       .poll(async () => (await preview.screenshot()).equals(plateOnly), { timeout: 15000 })
@@ -200,8 +281,7 @@ test.describe('Plate Generator', () => {
     await page.locator('#stabilizerType').selectOption('none')
     await page.locator('#cutoutType').selectOption('omron-b3g')
     await expect(toggle).toBeDisabled({ timeout: 15000 })
-    await expect(page.locator(PG.MODELS_CONTROL)).toHaveAttribute(
-      'title',
+    await expect(page.locator(PG.MODELS_EXPLANATION)).toHaveText(
       'No 3D model available for Omron B3G/B3G-S switches',
     )
   })

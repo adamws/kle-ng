@@ -40,6 +40,8 @@ import {
   type BoardSide,
 } from '@/utils/footprintUtils'
 import { usePanZoom } from '@/composables/usePanZoom'
+import PreviewFullscreen from './PreviewFullscreen.vue'
+import PreviewFullscreenButton from './PreviewFullscreenButton.vue'
 import { footprintNameFromSvg, loadFootprintPads } from '@/utils/pcb/footprint-pads-loader'
 import { ledCapacitorConnections } from '@/utils/pcb/led-connections'
 import { placePads, type FootprintPad } from '@/utils/kicad/footprint-pads'
@@ -375,7 +377,17 @@ const svgRef = ref<SVGSVGElement | null>(null)
 const containerRef = ref<HTMLDivElement | null>(null)
 const canEdit = computed(() => settings.value.switchSide === 'FRONT')
 const editMode = computed(() => settings.value.trackPreset !== undefined && canEdit.value)
-const panZoom = usePanZoom(svgRef, fittedViewBox.value)
+/** Expanded to the full page. */
+const expanded = ref(false)
+const panZoom = usePanZoom(svgRef, fittedViewBox.value, { expanded: () => expanded.value })
+
+// the editor's keys go to the canvas; the fullscreen button
+// takes the focus one tick after the preview moved
+watch(expanded, async () => {
+  await nextTick()
+  await nextTick()
+  if (editMode.value) containerRef.value?.focus({ preventScroll: true })
+})
 
 const visibleLayers = ref<Record<CopperLayer, boolean>>({ 'F.Cu': true, 'B.Cu': true })
 const cursorLocal = ref<{ x: number; y: number } | null>(null)
@@ -627,7 +639,7 @@ const statusHint = computed(() => {
   if (draggedParts.value.length) return 'release: drop · Shift+R: rotate · Esc: cancel'
   if (!editMode.value) {
     const hint =
-      'click part: select · drag: box · middle-drag part: move selected · Shift+R: rotate part · middle/Space+drag: pan'
+      'click part: select · drag: box · middle-drag part: move selected · Shift+R: rotate part · middle-drag: pan'
     const dashed = [
       ratsnestLines.value.length && 'unrouted switch-diode connection',
       ledLines.value.length && 'LED-capacitor VCC',
@@ -638,10 +650,14 @@ const statusHint = computed(() => {
   if (tracks.isRouting)
     return 'click: add corner · V: via · / flip · Backspace: undo · double-click/End: finish · Esc: keep confirmed segments'
   if (tracks.tool === 'route')
-    return 'click or X: start a track · middle/Space+drag: pan · middle-drag part: move selected'
+    return 'click or X: start a track · middle-drag: pan · middle-drag part: move selected'
   if (tracks.tool === 'via') return 'click: place a via · X: route from it · Esc: back to Select'
   return 'click: select · click unrouted pad: route · double-click/U: connected · drag track or via: move · middle-drag part: move selected · Shift+R: rotate part · drag empty: box · Ctrl+A: all · Del: delete · X: route'
 })
+
+const canvasHint = computed(() =>
+  expanded.value ? `wheel: zoom · ${statusHint.value}` : `${statusHint.value} · Ctrl+wheel: zoom`,
+)
 
 /** What the preview shows outside the track editor, in a note over the canvas. */
 const viewInfo = computed(() => {
@@ -678,7 +694,7 @@ function padLabel(p: PlacedPad): string {
 /** Anchor attraction radius on screen. */
 const SNAP_RADIUS_PX = 10
 
-// a left click that started a Space+drag pan isn't a routing click
+// a left click while the middle button pans isn't a routing click
 let clickIsPan = false
 // a left click that ends a box selection isn't a selection click either
 let clickIsBox = false
@@ -1084,13 +1100,10 @@ function onEditorKeyDown(event: KeyboardEvent) {
   // Esc drops the part selection (and in the editor does its own work too)
   if (event.key === 'Escape' && selectedParts.value.length) {
     selectedParts.value = []
-    if (!editMode.value) event.preventDefault()
+    event.preventDefault()
   }
-  // Space pans on the canvas, but still presses a focused toolbar button
-  if (event.code === 'Space' && event.target !== containerRef.value) return
   // a mouse drag ends with the button or Esc; other keys would act on the items under it
   if ((tracks.isDragging || draggedParts.value.length) && event.key !== 'Escape') return
-  panZoom.onKeyDown(event)
   if (!editMode.value || event.altKey) return
   const mod = event.ctrlKey || event.metaKey
   const key = event.key.toLowerCase()
@@ -1108,8 +1121,7 @@ function onEditorKeyDown(event: KeyboardEvent) {
         if (!tracks.isRouting) tracks.startRoute()
         return true
       case 'Escape':
-        tracks.escape()
-        return true
+        return tracks.escape()
       case 'Backspace':
       case 'Delete':
         if (tracks.isRouting) {
@@ -1143,10 +1155,6 @@ function onEditorKeyDown(event: KeyboardEvent) {
   if (handled) event.preventDefault()
 }
 
-function onEditorKeyUp(event: KeyboardEvent) {
-  panZoom.onKeyUp(event)
-}
-
 // Watch for settings changes and reload footprints. Includes LED/capacitor
 // URLs and visibility so toggling the feature (or its sides/footprints) reloads.
 watch([switchSvgUrl, diodeSvgUrl, ledSvgUrl, capacitorSvgUrl, showLed, showCapacitor], () => {
@@ -1160,387 +1168,375 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="footprint-preview" @keydown="onEditorKeyDown" @keyup="onEditorKeyUp">
-    <!-- SVG Container (always present to maintain height) -->
-    <div
-      ref="containerRef"
-      class="svg-container"
-      :class="{
-        'svg-hidden': error,
-        editing: editMode,
-        'has-tools': editMode,
-        panning: panZoom.isPanning.value,
-        'pan-ready': panZoom.spaceHeld.value,
-        'drag-hover': editMode && (dragHover !== null || tracks.isDragging),
-        'part-dragging': draggedParts.length > 0,
-        'blocked-flash': blockedFlash || tracks.dragViolation !== null,
-      }"
-      tabindex="0"
-      :data-ready="viewReady ? '' : undefined"
-      data-testid="pcb-preview-canvas"
-      @blur="panZoom.onBlur()"
-    >
-      <svg
-        ref="svgRef"
-        :viewBox="panZoom.viewBoxString.value"
-        class="preview-svg"
-        xmlns="http://www.w3.org/2000/svg"
-        @pointerdown="onCanvasPointerDown"
-        @pointermove="onCanvasPointerMove"
-        @pointerup="onCanvasPointerUp"
-        @pointercancel="onCanvasPointerUp"
-        @pointerleave="onCanvasPointerLeave"
-        @mousedown.middle.prevent
-        @click="onCanvasClick"
-        @dblclick="onCanvasDoubleClick"
-      >
-        <!-- Grid (switch-local frame) -->
-        <g :transform="switchLocalTransform">
-          <GridLayer :grid="editorSettings.grid" :px-per-mm="pxPerMm" :extent="gridExtent" />
-        </g>
-
-        <!-- Switch footprint (centered at origin) -->
-        <g class="footprint-svg" :transform="switchTransform">
-          <g v-html="switchSvgContent"></g>
-        </g>
-
-        <!-- Diode footprint (offset from switch center) -->
-        <g class="footprint-svg" :transform="diodeTransform">
-          <g v-html="diodeSvgContent"></g>
-        </g>
-
-        <!-- LED footprint (offset from switch center) -->
-        <g v-if="showLed && ledSvgContent" class="footprint-svg" :transform="ledTransform">
-          <g v-html="ledSvgContent"></g>
-        </g>
-
-        <!-- LED decoupling capacitor footprint (offset from switch center) -->
-        <g
-          v-if="showCapacitor && capacitorSvgContent"
-          class="footprint-svg"
-          :transform="capacitorTransform"
-        >
-          <g v-html="capacitorSvgContent"></g>
-        </g>
-
-        <!-- Pads from the pad geometry JSON (switch-local frame), in place of the SVGs' copper -->
-        <g :transform="switchLocalTransform">
-          <PadLayer
-            :pads="previewPads"
-            :visible-layers="visibleLayers"
-            :hovered-key="hoveredPadKey"
-            :active-layer="editorSettings.layer"
-            :highlight-net="editMode ? tracks.highlightNet : null"
-          />
-        </g>
-
-        <!-- Track preset overlay (switch-local frame) -->
-        <g v-if="tracks.presetItems.length" :transform="switchLocalTransform">
-          <TrackLayer
-            :items="tracks.presetItems"
-            :item-nets="drc?.itemNets"
-            :highlight-net="editMode ? tracks.highlightNet : null"
-            :selected="editMode ? tracks.selection : []"
-            :hovered="editMode ? hoveredTrack : null"
-            :visible-layers="visibleLayers"
-            :px-per-mm="pxPerMm"
-          />
-        </g>
-
-        <!-- DRC markers, ratsnest and overlapping courtyards (switch-local frame) -->
-        <g v-if="padsReady" :transform="switchLocalTransform">
-          <NeighbourKeyLayer
-            :offsets="collidingNeighbours"
-            :pads="previewPads"
-            :parts="courtyardParts"
-            :switch-rotation="settings.switchRotation"
-            :visible-layers="visibleLayers"
-            :px-per-mm="pxPerMm"
-          />
-          <CourtyardLayer :collisions="courtyardCollisions" :px-per-mm="pxPerMm" />
-          <DrcLayer
-            :violations="drc?.violations ?? []"
-            :ratsnest="ratsnestLines"
-            :led-connections="ledLines"
-            :px-per-mm="pxPerMm"
-          />
-        </g>
-
-        <!-- Route being drawn (switch-local frame) -->
-        <g v-if="editMode" :transform="switchLocalTransform">
-          <TrackEditorLayer
-            :committed="tracks.routeSegments"
-            :vias="tracks.routeVias"
-            :free-via="tracks.freeVia"
-            :free-via-blocked="tracks.freeViaViolation !== null"
-            :preview="tracks.previewSegments"
-            :blocked="tracks.previewViolations.length > 0"
-            :target="tracks.tool === 'route' ? tracks.target : null"
-            :px-per-mm="pxPerMm"
-          />
-        </g>
-
-        <!-- Box selection (board axes): solid selects enclosed, dashed touched tracks and parts -->
-        <rect
-          v-if="selectionBox"
-          :x="Math.min(selectionBox.from.x, selectionBox.to.x)"
-          :y="Math.min(selectionBox.from.y, selectionBox.to.y)"
-          :width="Math.abs(selectionBox.to.x - selectionBox.from.x)"
-          :height="Math.abs(selectionBox.to.y - selectionBox.from.y)"
-          :stroke-width="1 / pxPerMm"
-          :stroke-dasharray="isCrossing(selectionBox) ? `${4 / pxPerMm} ${3 / pxPerMm}` : undefined"
-          class="selection-box"
-          data-testid="pcb-selection-box"
-        />
-
-        <!-- The selected parts' courtyards (switch-local frame) -->
-        <g
-          v-if="selectedOutlines.length"
-          :transform="switchLocalTransform"
-          class="part-selection"
-          :data-part="outlinedParts.join(' ')"
-          data-testid="pcb-part-selection"
-        >
-          <path
-            v-for="(outline, i) in selectedOutlines"
-            :key="i"
-            :d="`M${outline.map((q) => `${q.x} ${q.y}`).join('L')}Z`"
-            :stroke-width="1.5 / pxPerMm"
-          />
-        </g>
-
-        <!-- Crosshair at the hovered pad's centre (switch-local frame) -->
-        <g
-          v-if="hoveredPad && showCrosshair"
-          :transform="switchLocalTransform"
-          class="crosshair-layer"
-          data-testid="pcb-pad-crosshair"
-        >
-          <path
-            :d="`M${hoveredPad.pad.at.x - 14 / pxPerMm} ${hoveredPad.pad.at.y}h${28 / pxPerMm}M${hoveredPad.pad.at.x} ${hoveredPad.pad.at.y - 14 / pxPerMm}v${28 / pxPerMm}`"
-            :stroke-width="1.5 / pxPerMm"
-            class="crosshair-line"
-          />
-          <circle
-            :cx="hoveredPad.pad.at.x"
-            :cy="hoveredPad.pad.at.y"
-            :r="3.5 / pxPerMm"
-            :stroke-width="1 / pxPerMm"
-            class="crosshair-center"
-          />
-        </g>
-      </svg>
-
-      <!-- View tools, docked on the left edge like KiCad's left toolbar: zoom and
-           copper layer visibility (what is shown, never what is drawn) -->
+  <PreviewFullscreen v-model="expanded" title="PCB Preview" data-testid="pcb-preview">
+    <div class="canvas-window" @keydown="onEditorKeyDown">
+      <!-- SVG Container (always present to maintain height) -->
       <div
-        class="pcb-toolstrip pcb-toolstrip-left"
-        role="toolbar"
-        aria-label="View"
-        aria-orientation="vertical"
-        data-testid="pcb-view-tools"
-        @pointerdown.stop
+        ref="containerRef"
+        class="svg-container"
+        :class="{
+          'svg-hidden': error,
+          editing: editMode,
+          'has-tools': editMode,
+          panning: panZoom.isPanning.value,
+          'drag-hover': editMode && (dragHover !== null || tracks.isDragging),
+          'part-dragging': draggedParts.length > 0,
+          'blocked-flash': blockedFlash || tracks.dragViolation !== null,
+        }"
+        tabindex="0"
+        :data-ready="viewReady ? '' : undefined"
+        data-testid="pcb-preview-canvas"
       >
-        <button
-          type="button"
-          class="btn btn-sm btn-toggle"
-          aria-label="Zoom in"
-          v-tooltip:right="'Zoom in'"
-          data-testid="pcb-zoom-in"
-          @click="panZoom.zoomBy(1.5)"
+        <svg
+          ref="svgRef"
+          :viewBox="panZoom.viewBoxString.value"
+          class="preview-svg"
+          xmlns="http://www.w3.org/2000/svg"
+          @pointerdown="onCanvasPointerDown"
+          @pointermove="onCanvasPointerMove"
+          @pointerup="onCanvasPointerUp"
+          @pointercancel="onCanvasPointerUp"
+          @pointerleave="onCanvasPointerLeave"
+          @wheel="panZoom.onWheel"
+          @mousedown.middle.prevent
+          @click="onCanvasClick"
+          @dblclick="onCanvasDoubleClick"
         >
-          <BiZoomIn />
-        </button>
-        <button
-          type="button"
-          class="btn btn-sm btn-toggle"
-          aria-label="Zoom out"
-          v-tooltip:right="'Zoom out'"
-          data-testid="pcb-zoom-out"
-          @click="panZoom.zoomBy(1 / 1.5)"
-        >
-          <BiZoomOut />
-        </button>
-        <button
-          type="button"
-          class="btn btn-sm btn-toggle"
-          aria-label="Zoom to fit"
-          v-tooltip:right="'Zoom to fit'"
-          data-testid="pcb-zoom-fit"
-          @click="panZoom.fit(fittedViewBox)"
-        >
-          <BiFullscreen />
-        </button>
-        <span class="pcb-toolstrip-separator" aria-hidden="true"></span>
-        <button
-          v-for="layer in ['F.Cu', 'B.Cu'] as const"
-          :key="layer"
-          type="button"
-          class="btn btn-sm btn-toggle layer-btn"
-          :class="layer === 'F.Cu' ? 'layer-front' : 'layer-back'"
-          :aria-pressed="visibleLayers[layer]"
-          :aria-label="`${layer} visible`"
-          v-tooltip:right="`${visibleLayers[layer] ? 'Hide' : 'Show'} ${layer} copper (view only)`"
-          :data-testid="`pcb-layer-toggle-${layer}`"
-          @click="visibleLayers[layer] = !visibleLayers[layer]"
-        >
-          <BiEye v-if="visibleLayers[layer]" /><BiEyeSlash v-else />
-        </button>
-      </div>
+          <!-- Grid (switch-local frame) -->
+          <g :transform="switchLocalTransform">
+            <GridLayer :grid="editorSettings.grid" :px-per-mm="pxPerMm" :extent="gridExtent" />
+          </g>
 
-      <!-- Over the canvas's top-left corner, by the view tools: the Route tool's
+          <!-- Switch footprint (centered at origin) -->
+          <g class="footprint-svg" :transform="switchTransform">
+            <g v-html="switchSvgContent"></g>
+          </g>
+
+          <!-- Diode footprint (offset from switch center) -->
+          <g class="footprint-svg" :transform="diodeTransform">
+            <g v-html="diodeSvgContent"></g>
+          </g>
+
+          <!-- LED footprint (offset from switch center) -->
+          <g v-if="showLed && ledSvgContent" class="footprint-svg" :transform="ledTransform">
+            <g v-html="ledSvgContent"></g>
+          </g>
+
+          <!-- LED decoupling capacitor footprint (offset from switch center) -->
+          <g
+            v-if="showCapacitor && capacitorSvgContent"
+            class="footprint-svg"
+            :transform="capacitorTransform"
+          >
+            <g v-html="capacitorSvgContent"></g>
+          </g>
+
+          <!-- Pads from the pad geometry JSON (switch-local frame), in place of the SVGs' copper -->
+          <g :transform="switchLocalTransform">
+            <PadLayer
+              :pads="previewPads"
+              :visible-layers="visibleLayers"
+              :hovered-key="hoveredPadKey"
+              :active-layer="editorSettings.layer"
+              :highlight-net="editMode ? tracks.highlightNet : null"
+            />
+          </g>
+
+          <!-- Track preset overlay (switch-local frame) -->
+          <g v-if="tracks.presetItems.length" :transform="switchLocalTransform">
+            <TrackLayer
+              :items="tracks.presetItems"
+              :item-nets="drc?.itemNets"
+              :highlight-net="editMode ? tracks.highlightNet : null"
+              :selected="editMode ? tracks.selection : []"
+              :hovered="editMode ? hoveredTrack : null"
+              :visible-layers="visibleLayers"
+              :px-per-mm="pxPerMm"
+            />
+          </g>
+
+          <!-- DRC markers, ratsnest and overlapping courtyards (switch-local frame) -->
+          <g v-if="padsReady" :transform="switchLocalTransform">
+            <NeighbourKeyLayer
+              :offsets="collidingNeighbours"
+              :pads="previewPads"
+              :parts="courtyardParts"
+              :switch-rotation="settings.switchRotation"
+              :visible-layers="visibleLayers"
+              :px-per-mm="pxPerMm"
+            />
+            <CourtyardLayer :collisions="courtyardCollisions" :px-per-mm="pxPerMm" />
+            <DrcLayer
+              :violations="drc?.violations ?? []"
+              :ratsnest="ratsnestLines"
+              :led-connections="ledLines"
+              :px-per-mm="pxPerMm"
+            />
+          </g>
+
+          <!-- Route being drawn (switch-local frame) -->
+          <g v-if="editMode" :transform="switchLocalTransform">
+            <TrackEditorLayer
+              :committed="tracks.routeSegments"
+              :vias="tracks.routeVias"
+              :free-via="tracks.freeVia"
+              :free-via-blocked="tracks.freeViaViolation !== null"
+              :preview="tracks.previewSegments"
+              :blocked="tracks.previewViolations.length > 0"
+              :target="tracks.tool === 'route' ? tracks.target : null"
+              :px-per-mm="pxPerMm"
+            />
+          </g>
+
+          <!-- Box selection (board axes): solid selects enclosed, dashed touched tracks and parts -->
+          <rect
+            v-if="selectionBox"
+            :x="Math.min(selectionBox.from.x, selectionBox.to.x)"
+            :y="Math.min(selectionBox.from.y, selectionBox.to.y)"
+            :width="Math.abs(selectionBox.to.x - selectionBox.from.x)"
+            :height="Math.abs(selectionBox.to.y - selectionBox.from.y)"
+            :stroke-width="1 / pxPerMm"
+            :stroke-dasharray="
+              isCrossing(selectionBox) ? `${4 / pxPerMm} ${3 / pxPerMm}` : undefined
+            "
+            class="selection-box"
+            data-testid="pcb-selection-box"
+          />
+
+          <!-- The selected parts' courtyards (switch-local frame) -->
+          <g
+            v-if="selectedOutlines.length"
+            :transform="switchLocalTransform"
+            class="part-selection"
+            :data-part="outlinedParts.join(' ')"
+            data-testid="pcb-part-selection"
+          >
+            <path
+              v-for="(outline, i) in selectedOutlines"
+              :key="i"
+              :d="`M${outline.map((q) => `${q.x} ${q.y}`).join('L')}Z`"
+              :stroke-width="1.5 / pxPerMm"
+            />
+          </g>
+
+          <!-- Crosshair at the hovered pad's centre (switch-local frame) -->
+          <g
+            v-if="hoveredPad && showCrosshair"
+            :transform="switchLocalTransform"
+            class="crosshair-layer"
+            data-testid="pcb-pad-crosshair"
+          >
+            <path
+              :d="`M${hoveredPad.pad.at.x - 14 / pxPerMm} ${hoveredPad.pad.at.y}h${28 / pxPerMm}M${hoveredPad.pad.at.x} ${hoveredPad.pad.at.y - 14 / pxPerMm}v${28 / pxPerMm}`"
+              :stroke-width="1.5 / pxPerMm"
+              class="crosshair-line"
+            />
+            <circle
+              :cx="hoveredPad.pad.at.x"
+              :cy="hoveredPad.pad.at.y"
+              :r="3.5 / pxPerMm"
+              :stroke-width="1 / pxPerMm"
+              class="crosshair-center"
+            />
+          </g>
+        </svg>
+
+        <!-- View tools, docked on the right edge: zoom, copper layer visibility and
+           fullscreen (what is shown, never what is drawn) -->
+        <div
+          class="canvas-toolstrip canvas-toolstrip-right"
+          role="toolbar"
+          aria-label="View"
+          aria-orientation="vertical"
+          data-testid="pcb-view-tools"
+          @pointerdown.stop
+        >
+          <button
+            type="button"
+            class="btn btn-sm btn-toggle"
+            aria-label="Zoom in"
+            v-tooltip:left="'Zoom in'"
+            data-testid="pcb-zoom-in"
+            @click="panZoom.zoomBy(1.5)"
+          >
+            <BiZoomIn />
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-toggle"
+            aria-label="Zoom out"
+            v-tooltip:left="'Zoom out'"
+            data-testid="pcb-zoom-out"
+            @click="panZoom.zoomBy(1 / 1.5)"
+          >
+            <BiZoomOut />
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-toggle"
+            aria-label="Zoom to fit"
+            v-tooltip:left="'Zoom to fit'"
+            data-testid="pcb-zoom-fit"
+            @click="panZoom.fit(fittedViewBox)"
+          >
+            <BiFullscreen />
+          </button>
+          <span class="canvas-toolstrip-separator" aria-hidden="true"></span>
+          <button
+            v-for="layer in ['F.Cu', 'B.Cu'] as const"
+            :key="layer"
+            type="button"
+            class="btn btn-sm btn-toggle layer-btn"
+            :class="layer === 'F.Cu' ? 'layer-front' : 'layer-back'"
+            :aria-pressed="visibleLayers[layer]"
+            :aria-label="`${layer} visible`"
+            v-tooltip:left="`${visibleLayers[layer] ? 'Hide' : 'Show'} ${layer} copper (view only)`"
+            :data-testid="`pcb-layer-toggle-${layer}`"
+            @click="visibleLayers[layer] = !visibleLayers[layer]"
+          >
+            <BiEye v-if="visibleLayers[layer]" /><BiEyeSlash v-else />
+          </button>
+          <PreviewFullscreenButton
+            :expanded="expanded"
+            data-testid="pcb-fullscreen"
+            @toggle="expanded = !expanded"
+          />
+        </div>
+
+        <!-- Over the canvas's top-left corner, by the track tools: the Route tool's
            settings and the selection's properties, or what the preview shows -->
-      <div class="canvas-top">
-        <template v-if="editMode">
-          <TrackRouteSettings v-if="tracks.tool === 'route'" />
-          <TrackSelectionBar />
-        </template>
-        <div v-else class="preview-info" data-testid="pcb-preview-info">
-          <BiInfoCircle class="flex-shrink-0" />
-          <span>{{ viewInfo }}</span>
-        </div>
-      </div>
-
-      <!-- Track editor tools, docked on the right edge as in KiCad -->
-      <TrackEditorTools v-if="editMode" />
-
-      <!-- Notices over the bottom of the canvas, so they never move the preview -->
-      <div class="canvas-notices">
-        <!-- Like KiCad's message panel: the hovered pad, the selected parts, the
-             route and why something was refused -->
-        <div
-          v-if="hoveredPad || partReadout || padsError || (editMode && editorMessage)"
-          class="canvas-readout"
-          data-testid="pcb-readout"
-        >
-          <div class="readout-row">
-            <span v-if="partReadout" data-testid="pcb-part-readout">{{ partReadout }}</span>
-            <template v-if="hoveredPad">
-              <span data-testid="pcb-hovered-pad">{{ padLabel(hoveredPad) }}</span>
-              <span data-testid="pcb-hovered-center">
-                center X {{ formatCoordinate(hoveredPad.pad.at.x) }} Y
-                {{ formatCoordinate(hoveredPad.pad.at.y) }} mm
-              </span>
-            </template>
-          </div>
+        <div class="canvas-top">
           <template v-if="editMode">
-            <div v-if="routeStatus" data-testid="pcb-route-status">{{ routeStatus }}</div>
-            <div v-if="blockedReason" class="text-danger-emphasis" data-testid="pcb-route-blocked">
-              {{ blockedReason }}
-            </div>
-            <div
-              v-if="tracks.dragViolation"
-              class="text-danger-emphasis"
-              data-testid="pcb-drag-blocked"
-            >
-              Can't drop here · {{ tracks.dragViolation.message }}
-            </div>
+            <TrackRouteSettings v-if="tracks.tool === 'route'" />
+            <TrackSelectionBar />
           </template>
-          <div v-if="padsError" class="text-warning-emphasis">{{ padsError }}</div>
+          <div v-else class="canvas-note" data-testid="pcb-preview-info">
+            <BiInfoCircle class="flex-shrink-0" />
+            <span>{{ viewInfo }}</span>
+          </div>
         </div>
-        <!-- Parts placed on top of each other -->
-        <CourtyardWarning :collisions="courtyardCollisions" />
-        <!-- The preset was drawn for other footprints or diode placement -->
-        <StalePresetBanner />
-        <!-- Generate needs tracks; over the canvas, so drawing the first one moves
+
+        <!-- Track editor tools, docked on the left edge -->
+        <TrackEditorTools v-if="editMode" />
+
+        <!-- Notices over the bottom of the canvas, so they never move the preview -->
+        <div class="canvas-notices">
+          <!-- Like KiCad's message panel: the hovered pad, the selected parts, the
+             route and why something was refused -->
+          <div
+            v-if="hoveredPad || partReadout || padsError || (editMode && editorMessage)"
+            class="canvas-readout"
+            data-testid="pcb-readout"
+          >
+            <div class="readout-row">
+              <span v-if="partReadout" data-testid="pcb-part-readout">{{ partReadout }}</span>
+              <template v-if="hoveredPad">
+                <span data-testid="pcb-hovered-pad">{{ padLabel(hoveredPad) }}</span>
+                <span data-testid="pcb-hovered-center">
+                  center X {{ formatCoordinate(hoveredPad.pad.at.x) }} Y
+                  {{ formatCoordinate(hoveredPad.pad.at.y) }} mm
+                </span>
+              </template>
+            </div>
+            <template v-if="editMode">
+              <div v-if="routeStatus" data-testid="pcb-route-status">{{ routeStatus }}</div>
+              <div
+                v-if="blockedReason"
+                class="text-danger-emphasis"
+                data-testid="pcb-route-blocked"
+              >
+                {{ blockedReason }}
+              </div>
+              <div
+                v-if="tracks.dragViolation"
+                class="text-danger-emphasis"
+                data-testid="pcb-drag-blocked"
+              >
+                Can't drop here · {{ tracks.dragViolation.message }}
+              </div>
+            </template>
+            <div v-if="padsError" class="text-warning-emphasis">{{ padsError }}</div>
+          </div>
+          <!-- Parts placed on top of each other -->
+          <CourtyardWarning :collisions="courtyardCollisions" />
+          <!-- The preset was drawn for other footprints or diode placement -->
+          <StalePresetBanner />
+          <!-- Generate needs tracks; over the canvas, so drawing the first one moves
              nothing on the page -->
-        <div
-          v-if="editMode && !settings.trackPreset?.items.length"
-          class="alert alert-warning empty-preset"
-          role="status"
-          data-testid="pcb-track-preset-empty"
-        >
-          <BiExclamationTriangle class="empty-preset-icon" />
-          <span>
-            <strong>No tracks drawn.</strong> Draw the switch-diode tracks, or choose an automatic
-            routing option.
-          </span>
+          <div
+            v-if="editMode && !settings.trackPreset?.items.length"
+            class="alert alert-warning empty-preset"
+            role="status"
+            data-testid="pcb-track-preset-empty"
+          >
+            <BiExclamationTriangle class="empty-preset-icon" />
+            <span>
+              <strong>No tracks drawn.</strong> Draw the switch-diode tracks, or choose an automatic
+              routing option.
+            </span>
+          </div>
+        </div>
+
+        <!-- Fallback warning overlay -->
+        <div v-if="isFallback" class="preview-warning">
+          <small>
+            <BiInfoCircle />
+            Using Cherry MX preview (exact footprint SVG not yet available)
+          </small>
         </div>
       </div>
 
-      <!-- Fallback warning overlay -->
-      <div v-if="isFallback" class="preview-warning">
-        <small>
-          <BiInfoCircle />
-          Using Cherry MX preview (exact footprint SVG not yet available)
-        </small>
-      </div>
-    </div>
-
-    <!-- Status bar under the canvas, like KiCad's: help, cursor, grid and DRC -->
-    <div class="status-bar">
-      <span
-        class="editor-hint"
-        :title="statusHint"
-        :data-testid="editMode ? 'pcb-editor-status' : 'pcb-preview-status'"
-        >{{ statusHint }}</span
-      >
-      <span class="status-field status-cursor" data-testid="pcb-cursor-readout">
-        <template v-if="cursorLocal">
-          X {{ formatCoordinate(cursorLocal.x) }} Y {{ formatCoordinate(cursorLocal.y) }}
-        </template>
-      </span>
-      <label class="status-field" title="Grid: shown, and what the cursor snaps to, mm">
-        <span class="status-field-label">grid</span>
-        <select
-          v-model.number="editorSettings.grid"
-          class="form-select form-select-sm"
-          aria-label="Grid, mm"
-          data-testid="pcb-grid-select"
+      <!-- Status bar under the canvas, like KiCad's: help, cursor, grid and DRC -->
+      <div class="canvas-status-bar">
+        <span
+          class="canvas-status-hint"
+          :title="canvasHint"
+          :data-testid="editMode ? 'pcb-editor-status' : 'pcb-preview-status'"
+          >{{ canvasHint }}</span
         >
-          <option v-for="g in GRID_OPTIONS" :key="g" :value="g">{{ g }}</option>
-        </select>
-      </label>
-      <span
-        v-if="editMode && drcSummary"
-        class="status-field"
-        :class="drcSummary.ok ? 'text-success-emphasis' : 'text-danger-emphasis'"
-        data-testid="pcb-drc-summary"
-        >{{ drcSummary.text }}</span
-      >
-    </div>
-
-    <!-- Loading State Overlay -->
-    <div v-if="isLoading" class="preview-overlay">
-      <div class="spinner-border text-primary" role="status">
-        <span class="visually-hidden">Loading footprints...</span>
+        <span class="canvas-status-field status-cursor" data-testid="pcb-cursor-readout">
+          <template v-if="cursorLocal">
+            X {{ formatCoordinate(cursorLocal.x) }} Y {{ formatCoordinate(cursorLocal.y) }}
+          </template>
+        </span>
+        <label class="canvas-status-field" title="Grid: shown, and what the cursor snaps to, mm">
+          <span class="canvas-status-label">grid</span>
+          <select
+            v-model.number="editorSettings.grid"
+            class="form-select form-select-sm"
+            aria-label="Grid, mm"
+            data-testid="pcb-grid-select"
+          >
+            <option v-for="g in GRID_OPTIONS" :key="g" :value="g">{{ g }}</option>
+          </select>
+        </label>
+        <span
+          v-if="editMode && drcSummary"
+          class="canvas-status-field"
+          :class="drcSummary.ok ? 'text-success-emphasis' : 'text-danger-emphasis'"
+          data-testid="pcb-drc-summary"
+          >{{ drcSummary.text }}</span
+        >
       </div>
-      <p class="text-muted mt-2">Loading preview...</p>
-    </div>
 
-    <!-- Error State Overlay -->
-    <div v-else-if="error" class="preview-overlay">
-      <BiExclamationTriangle class="text-warning fs-3" />
-      <p class="text-muted mt-2">{{ error }}</p>
+      <!-- Loading State Overlay -->
+      <div v-if="isLoading" class="preview-overlay">
+        <div class="spinner-border text-primary" role="status">
+          <span class="visually-hidden">Loading footprints...</span>
+        </div>
+        <p class="text-muted mt-2">Loading preview...</p>
+      </div>
+
+      <!-- Error State Overlay -->
+      <div v-else-if="error" class="preview-overlay">
+        <BiExclamationTriangle class="text-warning fs-3" />
+        <p class="text-muted mt-2">{{ error }}</p>
+      </div>
     </div>
-  </div>
+  </PreviewFullscreen>
 </template>
 
 <style scoped>
-.footprint-preview {
-  width: 100%;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  /* top-aligned: centred, it would move whenever the settings column grows */
-  justify-content: flex-start;
-  /* the toolbar row's height follows the preview's width, never its state */
-  container-type: inline-size;
-  /* fill the results card; the canvas takes the height the rows leave */
-  flex: 1 1 auto;
-  min-height: 0;
-  /* one frame, like KiCad's window: the canvas between its tool strips, and
-     the status bar */
-  border: 1px solid var(--bs-border-color);
-  border-radius: 0.375rem;
-  overflow: hidden;
-  background-color: var(--bs-body-bg);
-  /* the toolbars' button size, and the tool strips' width */
-  --pcb-tool-size: 28px;
-  --pcb-tools-width: 2.25rem;
-}
-
 .svg-container {
   width: 100%;
   /* the rest of the card, at least 300 px; 450 px where the card has no set height */
@@ -1606,16 +1602,12 @@ onMounted(() => {
   box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--pcb-error) 60%, transparent);
 }
 
-.svg-container.editing.drag-hover:not(.pan-ready):not(.panning) {
+.svg-container.editing.drag-hover:not(.panning) {
   cursor: move;
 }
 
 .svg-container.part-dragging {
   cursor: move;
-}
-
-.svg-container.pan-ready {
-  cursor: grab;
 }
 
 .svg-container.panning {
@@ -1627,27 +1619,12 @@ onMounted(() => {
   display: none;
 }
 
-/* what the preview shows outside the track editor: a note over the canvas */
-.preview-info {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.375rem;
-  max-width: 26rem;
-  padding: 0.25rem 0.5rem;
-  border-radius: 0.375rem;
-  background-color: rgba(var(--bs-body-bg-rgb), 0.85);
-  border: 1px solid var(--bs-border-color);
-  font-size: 0.75rem;
-  line-height: 1.35;
-  color: var(--bs-secondary-color);
-}
-
 /* a note never takes a click from the canvas */
-.canvas-top > .preview-info {
+.canvas-top > .canvas-note {
   pointer-events: none;
 }
 
-.preview-info > svg {
+.canvas-note > svg {
   margin-top: 0.1rem;
 }
 
@@ -1655,8 +1632,8 @@ onMounted(() => {
 .canvas-top {
   position: absolute;
   top: 8px;
-  left: calc(var(--pcb-tools-width) + 8px);
-  right: 8px;
+  left: 8px;
+  right: calc(var(--canvas-tools-width) + 8px);
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -1669,10 +1646,10 @@ onMounted(() => {
   pointer-events: auto;
 }
 
-/* the overlays stay clear of the tool strips */
+/* the overlays stay clear of the track tools too */
 .svg-container.has-tools .canvas-top,
 .svg-container.has-tools .canvas-notices {
-  right: calc(var(--pcb-tools-width) + 8px);
+  left: calc(var(--canvas-tools-width) + 8px);
 }
 
 /* a layer's visibility, as KiCad's layer list: an eye in the layer's colour,
@@ -1704,40 +1681,12 @@ onMounted(() => {
   border-bottom-color: color-mix(in srgb, var(--layer-color) 30%, transparent);
 }
 
-/* the status bar: one line (a wrapping one would move the canvas under the
-   cursor); the help gives way to the fields */
-.status-bar {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  white-space: nowrap;
-  height: 2rem;
-  flex-shrink: 0;
-  padding: 0 0.125rem 0 0.25rem;
-  border-top: 1px solid var(--bs-border-color);
-  font-size: 0.75rem;
-  color: var(--bs-body-color);
-}
-
-/* KiCad's status bar fields, between thin rules */
-.status-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  flex-shrink: 0;
-  height: 1.25rem;
-  margin: 0;
-  padding: 0 0.5rem;
-  border-left: 1px solid var(--bs-border-color);
-  font-family: var(--bs-font-monospace);
-}
-
 /* as wide as the widest coordinates, so the fields after it never move */
 .status-cursor {
   width: 18ch;
 }
 
-.status-field select {
+.canvas-status-field select {
   width: auto;
   height: 1.5rem;
   padding-top: 0;
@@ -1749,16 +1698,7 @@ onMounted(() => {
   font-size: 0.75rem;
 }
 
-.status-field-label {
-  color: var(--bs-secondary-color);
-}
-
 @container (max-width: 480px) {
-  .editor-hint,
-  .status-field-label {
-    display: none;
-  }
-
   .status-cursor {
     width: auto;
     min-width: 15ch;
@@ -1772,28 +1712,6 @@ onMounted(() => {
   fill: rgba(var(--bs-primary-rgb), 0.08);
   stroke: var(--bs-primary);
   pointer-events: none;
-}
-
-.canvas-notices {
-  position: absolute;
-  left: calc(var(--pcb-tools-width) + 8px);
-  right: 8px;
-  bottom: 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  pointer-events: none;
-  z-index: 20;
-}
-
-.editor-hint {
-  color: var(--bs-secondary-color);
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 0 0.5rem 0 0.125rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* a notice only: the canvas under it keeps the pointer */

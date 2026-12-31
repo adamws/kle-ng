@@ -2,8 +2,11 @@
  * Pan and zoom for an SVG canvas, by driving its viewBox.
  *
  * - `zoomBy(factor)` zooms around the centre of the view (the zoom buttons),
- * - middle-button drag, or Space + left-button drag, pans,
- * - `fit(viewBox)` resets the view.
+ * - middle-button drag pans; with `touchPans` a finger does too,
+ *   for a canvas where it has nothing else to do,
+ * - `fit(viewBox)` resets the view,
+ * - Ctrl+wheel zooms at the cursor, in fullscreen also the wheel alone; in the
+ *   page that scrolls.
  *
  * Once the canvas size is known (`setSize`), the viewBox has the canvas's
  * aspect ratio, so it is exactly what shows. A resize then keeps the scale and
@@ -30,8 +33,13 @@ export const MAX_VIEW_WIDTH = 400
  * Zooms a viewBox by `factor` (> 1 zooms in) keeping `at` fixed on screen.
  * The factor is clamped so the width stays within the zoom limits.
  */
-export function zoomViewBoxAt(vb: ViewBox, at: Point, factor: number): ViewBox {
-  const width = Math.min(MAX_VIEW_WIDTH, Math.max(MIN_VIEW_WIDTH, vb.width / factor))
+export function zoomViewBoxAt(
+  vb: ViewBox,
+  at: Point,
+  factor: number,
+  maxWidth = MAX_VIEW_WIDTH,
+): ViewBox {
+  const width = Math.min(maxWidth, Math.max(MIN_VIEW_WIDTH, vb.width / factor))
   const f = vb.width / width
   return {
     x: at.x - (at.x - vb.x) / f,
@@ -78,6 +86,25 @@ export function resizeViewBox(vb: ViewBox, from: Size, to: Size): ViewBox {
   return { x: vb.x, y: vb.y, width: to.width / scale, height: to.height / scale }
 }
 
+/**
+ * The viewBox after the canvas went from `from` to `to` pixels by entering or leaving
+ * fullscreen: about the same centre, and drawn larger or smaller with the canvas.
+ * Leaving undoes entering.
+ */
+export function rescaleViewBox(vb: ViewBox, from: Size, to: Size): ViewBox {
+  const ratios = [to.width / from.width, to.height / from.height] as const
+  const grow = ratios[0] * ratios[1] >= 1 ? Math.min(...ratios) : Math.max(...ratios)
+  const scale = (from.width / vb.width) * grow
+  const width = to.width / scale
+  const height = to.height / scale
+  return {
+    x: vb.x + (vb.width - width) / 2,
+    y: vb.y + (vb.height - height) / 2,
+    width,
+    height,
+  }
+}
+
 export function formatViewBox(vb: ViewBox): string {
   return `${vb.x} ${vb.y} ${vb.width} ${vb.height}`
 }
@@ -94,12 +121,45 @@ export function clientToSvg(ctm: Affine, clientX: number, clientY: number): Poin
   return { x: (d * x - c * y) / det, y: (a * y - b * x) / det }
 }
 
-export function usePanZoom(svgRef: Ref<SVGSVGElement | null>, initial: ViewBox) {
+/**
+ * Whether the wheel zooms a preview: always with Ctrl (or Cmd), which is also how
+ * browsers report a pinch on a trackpad, and in fullscreen, where nothing scrolls.
+ */
+export function wheelZooms(event: WheelEvent, expanded: boolean): boolean {
+  return expanded || event.ctrlKey || event.metaKey
+}
+
+/** How much a turn of the wheel zooms; the same for a notch as for many small steps. */
+export function wheelZoomFactor(event: WheelEvent): number {
+  const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 33 : event.deltaY
+  // a pinch comes in much smaller steps than a notch, of 100 × ln(scale) pixels
+  const isPinch = event.ctrlKey && Math.abs(pixels) < 50
+  return Math.exp(-pixels / (isPinch ? 100 : 500))
+}
+
+export interface PanZoomOptions {
+  /** Pan with a finger too. */
+  touchPans?: boolean
+  /** Whether the canvas is in fullscreen. */
+  expanded?: () => boolean
+  /** Largest viewBox width, for drawings larger than MAX_VIEW_WIDTH. */
+  maxWidth?: () => number
+}
+
+export function usePanZoom(
+  svgRef: Ref<SVGSVGElement | null>,
+  initial: ViewBox,
+  options: PanZoomOptions = {},
+) {
   const viewBox = ref<ViewBox>({ ...initial })
   /** Canvas size in pixels, once known. */
   let size: Size | null = null
+  /** Whether that size is the one in fullscreen. */
+  let sizeExpanded = false
+  /** What the view was fitted to, until it is zoomed or panned. */
+  const fitted = ref<ViewBox | null>(null)
+  const isFitted = computed(() => fitted.value !== null)
   const isPanning = ref(false)
-  const spaceHeld = ref(false)
 
   let panStart: { ctm: DOMMatrix; client: Point; viewBox: ViewBox; pointerId: number } | null = null
 
@@ -111,27 +171,45 @@ export function usePanZoom(svgRef: Ref<SVGSVGElement | null>, initial: ViewBox) 
   }
 
   function fit(vb: ViewBox) {
+    fitted.value = { ...vb }
     viewBox.value = size ? visibleViewBox(vb, size) : { ...vb }
   }
 
-  /** The canvas was resized (ResizeObserver); keeps what is drawn in place. */
+  /**
+   * The canvas was resized (ResizeObserver); keeps what is drawn in place, except
+   * for fullscreen, which shows the same part of the board larger.
+   */
   function setSize(next: Size) {
     if (!next.width || !next.height) return
-    viewBox.value = size
-      ? resizeViewBox(viewBox.value, size, next)
-      : visibleViewBox(viewBox.value, next)
+    const expanded = options.expanded?.() ?? false
+    if (!size) viewBox.value = visibleViewBox(viewBox.value, next)
+    else if (expanded === sizeExpanded) viewBox.value = resizeViewBox(viewBox.value, size, next)
+    else if (fitted.value) viewBox.value = visibleViewBox(fitted.value, next)
+    else viewBox.value = rescaleViewBox(viewBox.value, size, next)
     size = { ...next }
+    sizeExpanded = expanded
   }
 
-  /** Zooms around the centre of the view (toolbar buttons). */
-  function zoomBy(factor: number) {
+  /** Zooms around `at`, or the centre of the view (toolbar buttons). */
+  function zoomBy(factor: number, at?: Point) {
+    fitted.value = null
     const vb = viewBox.value
-    viewBox.value = zoomViewBoxAt(vb, { x: vb.x + vb.width / 2, y: vb.y + vb.height / 2 }, factor)
+    const centre = { x: vb.x + vb.width / 2, y: vb.y + vb.height / 2 }
+    viewBox.value = zoomViewBoxAt(vb, at ?? centre, factor, options.maxWidth?.())
   }
 
-  /** Starts a pan on middle button, or left button with Space held. Returns true if it did. */
+  /** Zooms at the cursor (see wheelZooms). */
+  function onWheel(event: WheelEvent) {
+    if (!wheelZooms(event, options.expanded?.() ?? false)) return
+    event.preventDefault()
+    zoomBy(wheelZoomFactor(event), screenToSvg(event.clientX, event.clientY) ?? undefined)
+  }
+
+  /** Starts a pan on a button that pans. Returns true if it did. */
   function onPointerDown(event: PointerEvent): boolean {
-    const wantsPan = event.button === 1 || (event.button === 0 && spaceHeld.value)
+    const wantsPan =
+      event.button === 1 ||
+      (event.button === 0 && options.touchPans && event.pointerType === 'touch')
     const ctm = svgRef.value?.getScreenCTM()
     if (!wantsPan || !ctm) return false
     event.preventDefault()
@@ -148,6 +226,7 @@ export function usePanZoom(svgRef: Ref<SVGSVGElement | null>, initial: ViewBox) 
 
   function onPointerMove(event: PointerEvent): boolean {
     if (!panStart || event.pointerId !== panStart.pointerId) return false
+    fitted.value = null
     // measure with the CTM from the start, the viewBox changes while panning
     const a = clientToSvg(panStart.ctm, panStart.client.x, panStart.client.y)
     const b = clientToSvg(panStart.ctm, event.clientX, event.clientY)
@@ -163,35 +242,18 @@ export function usePanZoom(svgRef: Ref<SVGSVGElement | null>, initial: ViewBox) 
     return true
   }
 
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.code === 'Space') {
-      event.preventDefault()
-      spaceHeld.value = true
-    }
-  }
-
-  function onKeyUp(event: KeyboardEvent) {
-    if (event.code === 'Space') spaceHeld.value = false
-  }
-
-  function onBlur() {
-    spaceHeld.value = false
-  }
-
   return {
     viewBox,
     viewBoxString,
     isPanning,
-    spaceHeld,
+    isFitted,
     screenToSvg,
     fit,
     setSize,
     zoomBy,
+    onWheel,
     onPointerDown,
     onPointerMove,
     onPointerUp,
-    onKeyDown,
-    onKeyUp,
-    onBlur,
   }
 }

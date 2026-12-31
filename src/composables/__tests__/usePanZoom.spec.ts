@@ -4,8 +4,11 @@ import {
   MIN_VIEW_WIDTH,
   clientToSvg,
   panViewBox,
+  rescaleViewBox,
   resizeViewBox,
   visibleViewBox,
+  wheelZoomFactor,
+  wheelZooms,
   zoomViewBoxAt,
 } from '../usePanZoom'
 
@@ -36,6 +39,7 @@ describe('zoomViewBoxAt', () => {
     expect(tight.width).toBe(MIN_VIEW_WIDTH)
     expect(tight.height).toBeCloseTo(MIN_VIEW_WIDTH / 2)
     expect(zoomViewBoxAt(vb, { x: 0, y: 0 }, 1e-4).width).toBe(MAX_VIEW_WIDTH)
+    expect(zoomViewBoxAt(vb, { x: 0, y: 0 }, 1e-4, 900).width).toBe(900)
   })
 })
 
@@ -73,6 +77,23 @@ describe('canvas size', () => {
     ).toEqual({ x: 0, y: -5, width: 20, height: 20 })
   })
 
+  it('draws the view larger about its centre in fullscreen, and undoes it', () => {
+    const vb = { x: -10, y: -5, width: 40, height: 10 } // 10 px/mm on 400 x 100 px
+    const page = { width: 400, height: 100 }
+    const full = { width: 1200, height: 500 }
+    // three times as wide, five times as tall: 30 px/mm, so nothing is cut off
+    const expanded = rescaleViewBox(vb, page, full)
+    expect(expanded.width).toBeCloseTo(40)
+    expect(expanded.height).toBeCloseTo(500 / 30)
+    expect(expanded.x + expanded.width / 2).toBeCloseTo(10)
+    expect(expanded.y + expanded.height / 2).toBeCloseTo(0)
+
+    const back = rescaleViewBox(expanded, full, page)
+    for (const key of ['x', 'y', 'width', 'height'] as const) {
+      expect(back[key]).toBeCloseTo(vb[key])
+    }
+  })
+
   it('keeps the scale and top-left corner when the canvas resizes', () => {
     const vb = { x: -10, y: -5, width: 40, height: 10 } // 10 px/mm on 400 x 100 px
     expect(resizeViewBox(vb, { width: 400, height: 100 }, { width: 400, height: 300 })).toEqual({
@@ -87,5 +108,26 @@ describe('canvas size', () => {
       width: 20,
       height: 10,
     })
+  })
+})
+
+describe('wheel', () => {
+  const wheel = (init: WheelEventInit) => new WheelEvent('wheel', init)
+
+  it('zooms with Ctrl or Cmd, and in fullscreen without', () => {
+    expect(wheelZooms(wheel({}), false)).toBe(false)
+    expect(wheelZooms(wheel({ shiftKey: true }), false)).toBe(false)
+    expect(wheelZooms(wheel({ ctrlKey: true }), false)).toBe(true)
+    expect(wheelZooms(wheel({ metaKey: true }), false)).toBe(true)
+    expect(wheelZooms(wheel({}), true)).toBe(true)
+  })
+
+  it('zooms as far for a notch with Ctrl as without, and follows a pinch', () => {
+    const notch = wheelZoomFactor(wheel({ deltaY: -100 }))
+    expect(notch).toBeGreaterThan(1)
+    expect(wheelZoomFactor(wheel({ deltaY: -100, ctrlKey: true }))).toBe(notch)
+    // browsers send a pinch to 1.05 times the size as -100 × ln(1.05) pixels
+    const pinch = wheel({ deltaY: -100 * Math.log(1.05), ctrlKey: true })
+    expect(wheelZoomFactor(pinch)).toBeCloseTo(1.05)
   })
 })

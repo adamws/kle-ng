@@ -62,7 +62,7 @@ import {
   ENCODER_PCB_CUTOUT_SIZE,
 } from './jscad-cutouts'
 import { isLowProfileStabType } from './low-profile-stabilizers'
-import { isMxRectStabType, isMxSpecStabType } from './plate-dimensions'
+import { isMxRectStabType, isMxSpecStabType, SVG_PREVIEW_PADDING } from './plate-dimensions'
 
 /** Per-key `sm` (switch mount) value identifying an EC11 rotary encoder. */
 const ENCODER_SWITCH_MOUNT = 'rot_ec11'
@@ -1413,7 +1413,7 @@ export async function buildPlate(
   })
 
   // Extend viewBox with padding to prevent edge strokes from being clipped
-  const svgPreview = extendSvgViewBox(svgPreviewRaw, 1)
+  const svgPreview = extendSvgViewBox(svgPreviewRaw, SVG_PREVIEW_PADDING)
 
   // Generate SVG for download - uses actual mm units for CAD software
   const svgDownload = makerjs.exporter.toSVG(plateModel, {

@@ -158,3 +158,6 @@ export function getMxSpecLeftPadVertices(
   // Clockwise polygon. Right pad = negate all X + reverse for CCW.
   return [pA, ...topNotch, pB, pW, pX, pY, pZ, pC, pD, pE, pF, pG, pH, pI, pJ, pK, pL]
 }
+
+/** Space around the drawing in the SVG preview's viewBox, so that edges are not clipped, mm. */
+export const SVG_PREVIEW_PADDING = 1

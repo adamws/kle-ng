@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { usePlateGeneratorStore } from '@/stores/plateGenerator'
 import { storeToRefs } from 'pinia'
 import BiInfoCircle from 'bootstrap-icons/icons/info-circle.svg'
@@ -7,6 +7,8 @@ import Plate3DPreview from './Plate3DPreview.vue'
 import PlateJscadPreview from './PlateJscadPreview.vue'
 import PlateCutDepthWarning from './PlateCutDepthWarning.vue'
 import PlateSpacingWarning from './PlateSpacingWarning.vue'
+import PlateSvgPreview from './PlateSvgPreview.vue'
+import PreviewFullscreen from './PreviewFullscreen.vue'
 import PlateStabilizerWarning from './PlateStabilizerWarning.vue'
 
 const plateStore = usePlateGeneratorStore()
@@ -31,96 +33,105 @@ const result = computed(() => generationState.value.result)
 const showResults = computed(() => (isSuccess.value || isRegenerating.value) && result.value)
 
 const hasJscad = computed(() => !!result.value?.jscadScript)
+
+const tabs = computed(() => [
+  { id: '2d' as const, label: '2D' },
+  { id: '3d' as const, label: '3D' },
+  ...(hasJscad.value ? [{ id: 'jscad' as const, label: 'JSCAD' }] : []),
+])
+
+// the script needs an outline
+watch(hasJscad, (has) => {
+  if (!has && activeTab.value === 'jscad') activeTab.value = '2d'
+})
+
+// Expanded to the full page
+const expanded = ref(false)
 </script>
 
 <template>
-  <div class="plate-generator-results">
-    <!-- Tab bar (only when results available) -->
-    <div v-if="showResults" class="tab-bar">
-      <button
-        class="tab-bar-item"
-        :class="{ active: activeTab === '2d' }"
-        @click="activeTab = '2d'"
-      >
-        2D
-      </button>
-      <button
-        class="tab-bar-item"
-        :class="{ active: activeTab === '3d' }"
-        @click="activeTab = '3d'"
-        data-testid="plate-results-tab-3d"
-      >
-        3D
-      </button>
-      <button
-        v-if="hasJscad"
-        class="tab-bar-item"
-        :class="{ active: activeTab === 'jscad' }"
-        @click="activeTab = 'jscad'"
-      >
-        JSCAD
-      </button>
-    </div>
-
-    <!-- Loading State (first run only, no previous result) -->
-    <div v-if="isLoading && !isRegenerating" class="loading-wrapper">
-      <p class="text-muted mt-3 text-center">
-        {{ generationState.status === 'loading' ? 'Loading library...' : 'Generating plate...' }}
-      </p>
-    </div>
-
-    <!-- Results shown when successful OR regenerating with previous result -->
-    <template v-else-if="showResults">
-      <!-- 2D Tab: SVG preview -->
-      <div
-        v-show="activeTab === '2d'"
-        class="svg-preview-container"
-        :class="{ regenerating: isRegenerating }"
-      >
-        <div v-if="isRegenerating" class="regenerating-overlay">
-          <p class="text-muted small mb-0">Generating plate...</p>
-        </div>
-        <div data-testid="plate-svg-preview" v-html="result!.svgPreview"></div>
+  <PreviewFullscreen v-model="expanded" title="Plate Preview" data-testid="plate-preview">
+    <div class="plate-generator-results">
+      <!-- Tab bar (only when results available) -->
+      <div v-if="showResults" class="tab-bar" role="tablist" aria-label="Plate views">
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          type="button"
+          class="tab-bar-item"
+          :class="{ active: activeTab === tab.id }"
+          role="tab"
+          :aria-selected="activeTab === tab.id"
+          :data-testid="`plate-results-tab-${tab.id}`"
+          @click="activeTab = tab.id"
+        >
+          {{ tab.label }}
+        </button>
       </div>
 
-      <!-- 3D Tab: viewer -->
-      <div v-show="activeTab === '3d'" class="tab-3d-container">
+      <!-- Results shown when successful OR regenerating with previous result -->
+      <div v-if="showResults" class="canvas-window">
+        <PlateSvgPreview
+          v-show="activeTab === '2d'"
+          :svg="result!.svgPreview"
+          :expanded="expanded"
+          @toggle-expanded="expanded = !expanded"
+        />
         <Plate3DPreview
+          v-show="activeTab === '3d'"
           :stlData="result?.stlData"
           :components="result?.components"
-          :generating="isRegenerating"
           :visible="activeTab === '3d'"
+          :expanded="expanded"
+          @toggle-expanded="expanded = !expanded"
         />
+        <PlateJscadPreview
+          v-if="hasJscad"
+          v-show="activeTab === 'jscad'"
+          :jscadScript="result?.jscadScript"
+          :expanded="expanded"
+          @toggle-expanded="expanded = !expanded"
+        />
+
+        <div v-if="isRegenerating" class="canvas-note regenerating-note" role="status">
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+          Generating plate&hellip;
+        </div>
+
+        <!-- Over the bottom of the preview, so they never resize it -->
+        <div class="canvas-notices">
+          <PlateSpacingWarning />
+          <PlateStabilizerWarning />
+          <PlateCutDepthWarning />
+        </div>
       </div>
 
-      <!-- JSCAD Tab: read-only code preview -->
-      <div v-if="hasJscad" v-show="activeTab === 'jscad'" class="tab-jscad-container">
-        <PlateJscadPreview :jscadScript="result?.jscadScript" />
+      <!-- First run, no previous result -->
+      <div v-else-if="isLoading" class="canvas-window window-message">
+        <div class="spinner-border text-primary" role="status">
+          <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2 mb-0">
+          {{ generationState.status === 'loading' ? 'Loading library...' : 'Generating plate...' }}
+        </p>
       </div>
 
-      <!-- Over the bottom of the preview, so they never resize it -->
-      <div class="preview-notices" :class="`on-${activeTab}`">
-        <PlateSpacingWarning />
-        <PlateStabilizerWarning />
-        <PlateCutDepthWarning />
+      <!-- Idle State -->
+      <div v-else-if="isIdle" class="canvas-window window-message" data-testid="plate-idle-message">
+        <BiInfoCircle class="mb-2" />
+        <p class="small text-center mb-0">
+          Click "Generate" to create switch cutouts and outlines from your keyboard layout.
+        </p>
       </div>
-    </template>
-
-    <!-- Idle State -->
-    <div v-else-if="isIdle" class="idle-wrapper" data-testid="plate-idle-message">
-      <BiInfoCircle class="mb-2" />
-      <p class="small text-center mb-0">
-        Click "Generate" to create switch cutouts and outlines from your keyboard layout.
-      </p>
     </div>
-  </div>
+  </PreviewFullscreen>
 </template>
 
 <style scoped>
 .plate-generator-results {
-  position: relative;
   width: 100%;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -164,97 +175,45 @@ const hasJscad = computed(() => !!result.value?.jscadScript)
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-.loading-wrapper {
+/* the three views share this layout: a canvas beside its tool strip, over a status bar */
+.canvas-window :deep(.plate-view) {
   display: flex;
   flex-direction: column;
-  flex-grow: 1;
-  align-items: center;
-  justify-content: center;
-  padding: 2rem;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
-/* SVG preview container - fills available height */
-.svg-preview-container {
-  flex-grow: 1;
-  min-height: 250px;
-  padding: 1rem;
-  border: 1px solid var(--bs-border-color);
-  border-radius: 0.375rem;
-  background: var(--bs-tertiary-bg);
-  overflow: hidden;
-}
-
-.svg-preview-container > div:last-child {
-  width: 100%;
-  height: 100%;
-}
-
-.svg-preview-container.regenerating {
+.canvas-window :deep(.plate-view-canvas) {
   position: relative;
-}
-
-.regenerating-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  text-align: center;
-  z-index: 1;
-}
-
-/* SVG fills container and maintains aspect ratio via viewBox */
-.svg-preview-container :deep(svg) {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-/* 3D tab layout */
-.tab-3d-container {
-  flex-grow: 1;
+  /* the rest of the card; 400 px where the card has no set height */
+  flex: 1 1 400px;
   min-height: 250px;
+  padding-right: var(--canvas-tools-width);
   overflow: hidden;
 }
 
-/* JSCAD tab layout */
-.tab-jscad-container {
-  flex-grow: 1;
-  min-height: 250px;
-  overflow: hidden;
+.canvas-notices {
+  bottom: calc(var(--canvas-status-height) + 8px);
 }
 
-.preview-notices {
+.regenerating-note {
   position: absolute;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  left: 8px;
+  top: 8px;
   right: 8px;
-  bottom: 8px;
-  z-index: 3;
+  align-items: center;
+  z-index: 20;
+  pointer-events: none;
 }
 
-/* clear of the view buttons and the "Click to navigate" hint */
-.preview-notices.on-3d {
-  bottom: 66px;
-}
-
-/* clear of the expand button */
-.preview-notices.on-jscad {
-  bottom: 30px;
-}
-
-.idle-wrapper {
-  display: flex;
-  flex-direction: column;
-  flex-grow: 1;
+.window-message {
   align-items: center;
   justify-content: center;
+  min-height: 250px;
   padding: 2rem;
   color: var(--bs-secondary-color);
 }
 
-.idle-wrapper svg {
+.window-message > svg {
   width: 32px;
   height: 32px;
 }

@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
 import type { SchematicView } from '@/types/pcb'
+import { wheelZoomFactor, wheelZooms } from '@/composables/usePanZoom'
 import PcbBuildLog from './PcbBuildLog.vue'
+import PreviewFullscreen from './PreviewFullscreen.vue'
+import PreviewFullscreenButton from './PreviewFullscreenButton.vue'
+import { vTooltip } from '@/directives/vTooltip'
+import BiFullscreen from 'bootstrap-icons/icons/fullscreen.svg'
 import BiZoomIn from 'bootstrap-icons/icons/zoom-in.svg'
 import BiZoomOut from 'bootstrap-icons/icons/zoom-out.svg'
-import BiArrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.svg'
 
 interface Props {
   frontSvg: string | null
@@ -29,20 +33,18 @@ interface Tab {
   schematicIndex: number // index into props.schematics (-1 for PCB tabs)
 }
 
-const containerRef = ref<HTMLElement | null>(null)
+/** Zoom limits, relative to the fitted render. */
+const MIN_ZOOM = 0.25
+const MAX_ZOOM = 10
+
 // Selected tab, tracked by key so it survives changes to the tab set.
 const currentTabKey = ref<string>('')
-const isPanning = ref(false)
-const lastMouseX = ref(0)
-const lastMouseY = ref(0)
-const controlsActive = ref(false)
+/** The pointer that pans, and where it was last. */
+const pan = ref<{ pointerId: number; x: number; y: number } | null>(null)
 
 // Schematic and PCB (front/back) have independent zoom/pan state
 const schematicState = ref({ zoom: 1, panX: 0, panY: 0 })
 const pcbState = ref({ zoom: 1, panX: 0, panY: 0 })
-
-let wheelHandler: ((e: WheelEvent) => void) | null = null
-let documentDeactivateHandler: ((e: PointerEvent) => void) | null = null
 
 // Flat tab list: one tab per schematic sheet, then the two PCB views. Each
 // schematic sheet is a top-level tab; when there is more than one sheet the root
@@ -109,80 +111,64 @@ function setTab(tab: Tab) {
   currentTabKey.value = tab.key
 }
 
-function zoomIn() {
-  viewState.value.zoom = Math.min(viewState.value.zoom + 0.25, 3)
+/** Zooms around `at`, from the centre of the view (toolbar buttons: the centre itself). */
+function zoomBy(factor: number, at = { x: 0, y: 0 }) {
+  const view = viewState.value
+  const zoom = Math.min(Math.max(view.zoom * factor, MIN_ZOOM), MAX_ZOOM)
+  const ratio = zoom / view.zoom
+  view.panX = at.x - (at.x - view.panX) * ratio
+  view.panY = at.y - (at.y - view.panY) * ratio
+  view.zoom = zoom
 }
 
-function zoomOut() {
-  viewState.value.zoom = Math.max(viewState.value.zoom - 0.25, 0.25)
-}
-
-function resetView() {
-  viewState.value.zoom = 1
-  viewState.value.panX = 0
-  viewState.value.panY = 0
-}
-
-function activateControls() {
-  if (controlsActive.value) return
-  controlsActive.value = true
-  wheelHandler = (e: WheelEvent) => {
-    e.preventDefault()
-    const delta = e.deltaY > 0 ? -0.25 : 0.25
-    viewState.value.zoom = Math.min(Math.max(viewState.value.zoom + delta, 0.25), 3)
-  }
-  containerRef.value?.addEventListener('wheel', wheelHandler, { passive: false })
-}
-
-function deactivateControls() {
-  if (!controlsActive.value) return
-  controlsActive.value = false
-  isPanning.value = false
-  if (wheelHandler && containerRef.value) {
-    containerRef.value.removeEventListener('wheel', wheelHandler)
-    wheelHandler = null
-  }
-}
-
-onMounted(() => {
-  documentDeactivateHandler = (e: PointerEvent) => {
-    if (controlsActive.value && !containerRef.value?.contains(e.target as Node)) {
-      deactivateControls()
-    }
-  }
-  document.addEventListener('pointerdown', documentDeactivateHandler)
-})
-
-onUnmounted(() => {
-  if (documentDeactivateHandler) {
-    document.removeEventListener('pointerdown', documentDeactivateHandler)
-  }
-  deactivateControls()
-})
-
-function handleMouseDown(event: MouseEvent) {
-  activateControls()
-  isPanning.value = true
-  lastMouseX.value = event.clientX
-  lastMouseY.value = event.clientY
+/** Zooms at the cursor (see wheelZooms). */
+function onWheel(event: WheelEvent) {
+  if (!wheelZooms(event, expanded.value)) return
   event.preventDefault()
+  const box = (event.currentTarget as Element).getBoundingClientRect()
+  zoomBy(wheelZoomFactor(event), {
+    x: event.clientX - box.x - box.width / 2,
+    y: event.clientY - box.y - box.height / 2,
+  })
 }
 
-function handleMouseMove(event: MouseEvent) {
-  if (!isPanning.value) return
+// Expanded to the full page. The renders grow with the canvas, and how far they are
+// panned has to follow.
+const expanded = ref(false)
+const imageRef = ref<HTMLImageElement>()
+watch(expanded, async () => {
+  const before = imageRef.value?.offsetWidth
+  await nextTick()
+  const after = imageRef.value?.offsetWidth
+  if (!before || !after) return
+  for (const view of [schematicState.value, pcbState.value]) {
+    view.panX *= after / before
+    view.panY *= after / before
+  }
+})
 
-  const deltaX = event.clientX - lastMouseX.value
-  const deltaY = event.clientY - lastMouseY.value
-
-  viewState.value.panX += deltaX
-  viewState.value.panY += deltaY
-
-  lastMouseX.value = event.clientX
-  lastMouseY.value = event.clientY
+function fit() {
+  Object.assign(viewState.value, { zoom: 1, panX: 0, panY: 0 })
 }
 
-function handleMouseUp() {
-  isPanning.value = false
+// The middle button pans, as in the other previews, and a finger
+function onPointerDown(event: PointerEvent) {
+  const pans = event.button === 1 || (event.button === 0 && event.pointerType === 'touch')
+  if (!pans || pan.value) return
+  pan.value = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
+  ;(event.currentTarget as Element).setPointerCapture?.(event.pointerId)
+}
+
+function onPointerMove(event: PointerEvent) {
+  if (event.pointerId !== pan.value?.pointerId) return
+  viewState.value.panX += event.clientX - pan.value.x
+  viewState.value.panY += event.clientY - pan.value.y
+  pan.value.x = event.clientX
+  pan.value.y = event.clientY
+}
+
+function onPointerUp(event: PointerEvent) {
+  if (event.pointerId === pan.value?.pointerId) pan.value = null
 }
 
 const transformStyle = computed(() => {
@@ -190,82 +176,113 @@ const transformStyle = computed(() => {
   return `translate(${panX}px, ${panY}px) scale(${zoom})`
 })
 
-const containerBackgroundClass = computed(() => {
-  return currentTab.value?.kind === 'schematic' ? 'svg-container-schematic' : 'svg-container-pcb'
+const statusHint = computed(() => {
+  if (!currentSvgUrl.value) return ''
+  return `middle-drag: pan · ${expanded.value ? 'wheel' : 'Ctrl+wheel'}: zoom`
 })
+
+const backgroundClass = computed(() =>
+  currentTab.value?.kind === 'schematic' ? 'render-schematic' : 'render-pcb',
+)
 </script>
 
 <template>
-  <div ref="containerRef" class="pcb-render-viewer">
-    <!-- Tab bar at top: one tab per schematic sheet, then the PCB views -->
-    <div class="tab-bar" role="tablist" aria-label="Render views">
-      <button
-        v-for="tab in tabs"
-        :key="tab.key"
-        class="tab-bar-item"
-        :class="{ active: tab.key === currentTabKey }"
-        :aria-selected="tab.key === currentTabKey"
-        role="tab"
-        @click="setTab(tab)"
-      >
-        {{ tab.label }}
-      </button>
-    </div>
-
-    <!-- Build log terminal (last tab) -->
-    <PcbBuildLog v-if="currentTab?.kind === 'logs'" fill />
-
-    <!-- SVG Viewer -->
-    <div
-      v-else
-      class="svg-container"
-      :class="[containerBackgroundClass, { active: controlsActive }]"
-      @mousedown="handleMouseDown"
-      @mousemove="handleMouseMove"
-      @mouseup="handleMouseUp"
-      @mouseleave="handleMouseUp"
-    >
-      <div v-if="currentSvgUrl" class="svg-wrapper" :style="{ transform: transformStyle }">
-        <img :src="currentSvgUrl" alt="PCB Render" />
-      </div>
-      <div v-else class="text-muted text-center p-4">No render available for this view</div>
-
-      <!-- Activate hint overlay (shown when controls are inactive) -->
-      <div v-if="!controlsActive" class="activate-overlay">
-        <span class="activate-hint">Click to pan &middot; scroll to zoom</span>
+  <PreviewFullscreen v-model="expanded" title="PCB Preview" data-testid="pcb-render-preview">
+    <div class="pcb-render-viewer">
+      <!-- Tab bar at top: one tab per schematic sheet, then the PCB views -->
+      <div class="tab-bar" role="tablist" aria-label="Render views">
+        <button
+          v-for="tab in tabs"
+          :key="tab.key"
+          class="tab-bar-item"
+          :class="{ active: tab.key === currentTabKey }"
+          :aria-selected="tab.key === currentTabKey"
+          role="tab"
+          @click="setTab(tab)"
+        >
+          {{ tab.label }}
+        </button>
       </div>
 
-      <!-- Zoom controls in bottom-right corner -->
-      <div class="zoom-controls" @mousedown.stop>
-        <div class="btn-group btn-group-sm" role="group">
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            title="Zoom out"
-            @click.stop="zoomOut"
+      <!-- Build log terminal (last tab) -->
+      <PcbBuildLog v-if="currentTab?.kind === 'logs'" fill />
+
+      <!-- Render viewer, laid out like FootprintPreview -->
+      <div v-else class="canvas-window" data-testid="pcb-render-window">
+        <div class="render-area">
+          <div
+            class="render-canvas"
+            :class="[backgroundClass, { panning: pan }]"
+            data-testid="pcb-render-canvas"
+            @pointerdown="onPointerDown"
+            @pointermove="onPointerMove"
+            @pointerup="onPointerUp"
+            @pointercancel="onPointerUp"
+            @wheel="onWheel"
+            @mousedown.prevent
           >
-            <BiZoomOut />
-          </button>
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            title="Reset view"
-            @click.stop="resetView"
+            <div v-if="currentSvgUrl" class="svg-wrapper" :style="{ transform: transformStyle }">
+              <img ref="imageRef" :src="currentSvgUrl" :alt="`${currentTab?.label} render`" />
+            </div>
+            <div v-else class="render-missing">No render available for this view</div>
+          </div>
+
+          <div
+            class="canvas-toolstrip canvas-toolstrip-right"
+            role="toolbar"
+            aria-label="View"
+            aria-orientation="vertical"
           >
-            <BiArrowCounterclockwise />
-          </button>
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            title="Zoom in"
-            @click.stop="zoomIn"
-          >
-            <BiZoomIn />
-          </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-toggle"
+              :disabled="!currentSvgUrl"
+              aria-label="Zoom in"
+              v-tooltip:left="'Zoom in'"
+              data-testid="pcb-render-zoom-in"
+              @click="zoomBy(1.5)"
+            >
+              <BiZoomIn />
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-toggle"
+              :disabled="!currentSvgUrl"
+              aria-label="Zoom out"
+              v-tooltip:left="'Zoom out'"
+              data-testid="pcb-render-zoom-out"
+              @click="zoomBy(1 / 1.5)"
+            >
+              <BiZoomOut />
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-toggle"
+              :disabled="!currentSvgUrl"
+              aria-label="Zoom to fit"
+              v-tooltip:left="'Zoom to fit'"
+              data-testid="pcb-render-zoom-fit"
+              @click="fit"
+            >
+              <BiFullscreen />
+            </button>
+            <PreviewFullscreenButton
+              :expanded="expanded"
+              data-testid="pcb-render-fullscreen"
+              @toggle="expanded = !expanded"
+            />
+          </div>
+        </div>
+
+        <div class="canvas-status-bar">
+          <span class="canvas-status-hint">{{ statusHint }}</span>
+          <span v-if="currentSvgUrl" class="canvas-status-field" data-testid="pcb-render-zoom">
+            <span class="canvas-status-label">zoom</span>{{ Math.round(viewState.zoom * 100) }}%
+          </span>
         </div>
       </div>
     </div>
-  </div>
+  </PreviewFullscreen>
 </template>
 
 <style scoped>
@@ -273,7 +290,8 @@ const containerBackgroundClass = computed(() => {
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* Segmented tab bar matching PlateGeneratorResults style */
@@ -317,30 +335,43 @@ const containerBackgroundClass = computed(() => {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-.svg-container {
-  flex-grow: 1;
-  min-height: 250px;
-  border: 1px solid var(--bs-border-color);
-  border-radius: 0.375rem;
-  overflow: hidden;
+.render-area {
   position: relative;
-  cursor: pointer;
+  /* the rest of the card; 400 px where the card has no set height */
+  flex: 1 1 400px;
+  min-height: 250px;
+  padding-right: var(--canvas-tools-width);
 }
 
-.svg-container.active {
-  cursor: grab;
+.render-canvas {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
 }
 
-.svg-container.active:active {
+.render-canvas.panning {
   cursor: grabbing;
 }
 
-.svg-container-schematic {
+/* the renders are drawn for these backgrounds in both themes */
+.render-schematic {
   background-color: #f5f4ef;
+  color: #55534c;
 }
 
-.svg-container-pcb {
+.render-pcb {
   background-color: #2b2b2b;
+  color: #c8c8c8;
+}
+
+.render-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 1rem;
+  font-size: 0.875rem;
 }
 
 .svg-wrapper {
@@ -350,7 +381,6 @@ const containerBackgroundClass = computed(() => {
   align-items: center;
   justify-content: center;
   transform-origin: center center;
-  transition: transform 0.1s ease-out;
 }
 
 .svg-wrapper img {
@@ -359,37 +389,5 @@ const containerBackgroundClass = computed(() => {
   object-fit: contain;
   pointer-events: none;
   user-select: none;
-}
-
-/* Activate hint overlay */
-.activate-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 32px;
-  pointer-events: none;
-}
-
-.activate-hint {
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-  font-size: 0.75rem;
-  border-radius: 4px;
-  padding: 4px 10px;
-}
-
-/* Zoom controls in bottom-right corner, same style as 3D preview */
-.zoom-controls {
-  position: absolute;
-  bottom: 8px;
-  right: 8px;
-}
-
-.zoom-controls .btn {
-  padding: 4px 6px;
-  display: flex;
-  align-items: center;
 }
 </style>
