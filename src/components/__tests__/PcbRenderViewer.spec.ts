@@ -111,7 +111,7 @@ describe('PcbRenderViewer', () => {
       expect(transform()).toBe('translate(0px, 0px) scale(1)')
     })
 
-    it('pans with a finger, but not with the left button', async () => {
+    it('leaves the left button and a single finger alone, and follows two fingers', async () => {
       const { canvas, transform } = mountViewer()
       const leftDrag = async (init = {}) => {
         const at = { button: 0, pointerId: 1, ...init }
@@ -121,8 +121,16 @@ describe('PcbRenderViewer', () => {
       }
       await leftDrag()
       expect(transform()).toBe('translate(0px, 0px) scale(1)')
-      await leftDrag({ pointerType: 'touch' })
-      expect(transform()).toBe('translate(10px, 0px) scale(1)')
+      await leftDrag({ pointerType: 'touch', isPrimary: true })
+      expect(transform()).toBe('translate(0px, 0px) scale(1)')
+
+      const finger = (type: string, pointerId: number, clientX: number) =>
+        canvas.trigger(type, { pointerType: 'touch', pointerId, clientX, clientY: 0 })
+      await finger('pointerdown', 1, -10)
+      await finger('pointerdown', 2, 10)
+      // twice as far apart, about the middle that went 10 px to the right
+      await finger('pointermove', 2, 30)
+      expect(transform()).toBe('translate(10px, 0px) scale(2)')
     })
 
     it('leaves the wheel to the page, except with Ctrl', async () => {

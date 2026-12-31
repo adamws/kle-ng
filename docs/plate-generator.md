@@ -233,13 +233,15 @@ The results have three tabs: **2D** with the cutouts and the outline, **3D** wit
 To ignore a warning, minimize it with the **–** button. Only its icon stays, on the left; hover it to read the warning, or click it to open it again.
 
 - **Zoom in**, **Zoom out** — Or hold `Ctrl` (or `Cmd`) and turn the mouse wheel, or pinch on a trackpad. Without the key the wheel scrolls the page, except in fullscreen, where it zooms
-- **Zoom to fit** (2D) — Shows the whole plate again. To pan, drag with the middle mouse button (the scroll wheel), as in the PCB Generator
+- **Zoom to fit** (2D) — Shows the whole plate again. To pan, drag with the middle mouse button (the scroll wheel), or hold `Space` and drag, as in the PCB Generator
 - **Copy to clipboard** (JSCAD) — Copies the script
 - **Fullscreen** — Opens the preview over the whole page. Press **Esc** or the same button to return
 
+On a touchscreen, one finger scrolls the page, and two fingers pan and zoom the plate. In fullscreen one finger works on the plate too: it pans the 2D view and rotates the 3D one.
+
 ### 3D Preview {#3d-preview}
 
-Drag to rotate the plate, and drag with the middle (or right) button to pan. The toolbar also has:
+Drag to rotate the plate, and drag with the middle (or right) button, or with `Space` held, to pan. The toolbar also has:
 
 - **Reset view** (house icon) — Returns the camera to the auto-fit position
 - **Solid** — Renders the plate as a solid mesh (default view)

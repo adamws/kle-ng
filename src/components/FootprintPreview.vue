@@ -39,9 +39,12 @@ import {
   type OffsetFootprint,
   type BoardSide,
 } from '@/utils/footprintUtils'
+import { navigationHint } from '@/composables/useCanvasInput'
 import { usePanZoom } from '@/composables/usePanZoom'
 import PreviewFullscreen from './PreviewFullscreen.vue'
 import PreviewFullscreenButton from './PreviewFullscreenButton.vue'
+import PreviewTouchNote from './PreviewTouchNote.vue'
+import BiArrowClockwise from 'bootstrap-icons/icons/arrow-clockwise.svg'
 import { footprintNameFromSvg, loadFootprintPads } from '@/utils/pcb/footprint-pads-loader'
 import { ledCapacitorConnections } from '@/utils/pcb/led-connections'
 import { placePads, type FootprintPad } from '@/utils/kicad/footprint-pads'
@@ -634,12 +637,21 @@ const drcSummary = computed(() => {
   return { ok: parts.length === 0, text: parts.length ? parts.join(' · ') : 'DRC clean' }
 })
 
+/** The help line on a touch device: what a tap does, and a finger on a selected part. */
+const touchHint = computed(() => {
+  if (editMode.value && tracks.isRouting) return 'tap: add corner · double-tap: finish'
+  if (editMode.value && tracks.tool === 'route') return 'tap: start a track'
+  if (editMode.value && tracks.tool === 'via') return 'tap: place a via'
+  return expanded.value ? 'tap: select · drag selected part: move' : 'tap: select'
+})
+
 /** The help line under the canvas: what the mouse and keys do now. */
 const statusHint = computed(() => {
+  if (panZoom.isTouchPrimaryDevice.value) return touchHint.value
   if (draggedParts.value.length) return 'release: drop · Shift+R: rotate · Esc: cancel'
   if (!editMode.value) {
     const hint =
-      'click part: select · drag: box · middle-drag part: move selected · Shift+R: rotate part · middle-drag: pan'
+      'click part: select · drag: box · middle-drag or Space+drag: move part, or pan · Shift+R: rotate part'
     const dashed = [
       ratsnestLines.value.length && 'unrouted switch-diode connection',
       ledLines.value.length && 'LED-capacitor VCC',
@@ -650,14 +662,18 @@ const statusHint = computed(() => {
   if (tracks.isRouting)
     return 'click: add corner · V: via · / flip · Backspace: undo · double-click/End: finish · Esc: keep confirmed segments'
   if (tracks.tool === 'route')
-    return 'click or X: start a track · middle-drag: pan · middle-drag part: move selected'
+    return 'click or X: start a track · middle-drag or Space+drag: move part, or pan'
   if (tracks.tool === 'via') return 'click: place a via · X: route from it · Esc: back to Select'
-  return 'click: select · click unrouted pad: route · double-click/U: connected · drag track or via: move · middle-drag part: move selected · Shift+R: rotate part · drag empty: box · Ctrl+A: all · Del: delete · X: route'
+  return 'click: select · click unrouted pad: route · double-click/U: connected · drag track or via: move · middle-drag or Space+drag: move part, or pan · Shift+R: rotate part · drag empty: box · Ctrl+A: all · Del: delete · X: route'
 })
 
-const canvasHint = computed(() =>
-  expanded.value ? `wheel: zoom · ${statusHint.value}` : `${statusHint.value} · Ctrl+wheel: zoom`,
-)
+const canvasHint = computed(() => {
+  if (panZoom.isTouchPrimaryDevice.value)
+    return `${statusHint.value} · ${navigationHint(true, expanded.value)}`
+  return expanded.value
+    ? `wheel: zoom · ${statusHint.value}`
+    : `${statusHint.value} · Ctrl+wheel: zoom`
+})
 
 /** What the preview shows outside the track editor, in a note over the canvas. */
 const viewInfo = computed(() => {
@@ -706,6 +722,15 @@ let boxStart: { client: Point; board: Point } | null = null
 const BOX_THRESHOLD_PX = 4
 /** Click tolerance around a track's edge, px. */
 const PICK_TOLERANCE_PX = 4
+/** The same for a finger. */
+const TOUCH_PICK_TOLERANCE_PX = 12
+
+/** The canvas was last used with a finger. */
+const touched = ref(false)
+/** Click tolerance on the board, mm. */
+const pickTolerance = computed(
+  () => (touched.value ? TOUCH_PICK_TOLERANCE_PX : PICK_TOLERANCE_PX) / pxPerMm.value,
+)
 
 const visibleLayerList = computed(() =>
   (['F.Cu', 'B.Cu'] as const).filter((l) => visibleLayers.value[l]),
@@ -736,7 +761,7 @@ const hoveredTrack = computed(() => {
   if (!cursorLocal.value || tracks.tool !== 'select' || tracks.isRouting || tracks.isDragging)
     return null
   if (selectionBox.value) return null
-  return tracks.itemAt(cursorLocal.value, PICK_TOLERANCE_PX / pxPerMm.value, visibleLayerList.value)
+  return tracks.itemAt(cursorLocal.value, pickTolerance.value, visibleLayerList.value)
 })
 
 /** A press on a track or corner: dragging it past the threshold moves it. */
@@ -746,18 +771,19 @@ const dragHover = ref<DragHandle['kind'] | null>(null)
 
 function dragHandleUnder(local: Point | null): DragHandle | null {
   if (!local || tracks.tool !== 'select' || tracks.isRouting) return null
-  return tracks.dragHandleAt(local, PICK_TOLERANCE_PX / pxPerMm.value, visibleLayerList.value)
+  return tracks.dragHandleAt(local, pickTolerance.value, visibleLayerList.value)
 }
 
 // The diode, LED and capacitor are placed with the mouse in every routing
 // mode: a click (Shift toggles) or a box selects them, the middle button drags
 // the selection by one's courtyard or pads (as keys are dragged in the layout
-// editor), and Shift+R turns each. Both write the parts' settings, like the
+// editor), as does the left one with Space, and Shift+R turns each. In
+// fullscreen a finger drags selected parts. Both write the parts' settings, like the
 // Diode Configuration and LEDs fields. The switch is the anchor and never moves.
 
 /** The parts a click or a box selected, for Shift+R, the readout and dragging. */
 const selectedParts = ref<MovablePart[]>([])
-/** A middle-button press on a part: dragging it past the threshold moves the parts. */
+/** A press on a part that can move it: dragging it past the threshold moves the parts. */
 let partPress: {
   /** The part under the press, snapped to the grid; the others keep their offsets. */
   grabbed: MovablePart
@@ -894,14 +920,18 @@ function rotatePart() {
 /**
  * A middle-button press on a part starts dragging it, with the rest of the
  * selection (selected tracks too) when it is selected, else alone (it becomes
- * the selection). Returns true if it did.
+ * the selection). A finger only drags selected parts, and in fullscreen:
+ * elsewhere it pans or scrolls the page. Returns true if it did.
  */
 function startPartPress(event: PointerEvent): boolean {
-  if (event.button !== 1 || !canMoveParts.value) return false
+  const touch = event.pointerType === 'touch'
+  if (touch ? !expanded.value || !event.isPrimary : !panZoom.isMiddleButton(event)) return false
+  if (!canMoveParts.value) return false
   const board = panZoom.screenToSvg(event.clientX, event.clientY)
   const local = board ? boardToSwitchLocal(board, settings.value.switchRotation) : null
   const part = partUnder(local)
   if (!local || !part) return false
+  if (touch && !selectedParts.value.includes(part)) return false
   if (!selectedParts.value.includes(part)) {
     selectedParts.value = [part]
     tracks.selectItems([], false)
@@ -922,13 +952,20 @@ function startPartPress(event: PointerEvent): boolean {
 }
 
 function onCanvasPointerDown(event: PointerEvent) {
+  const touch = event.pointerType === 'touch'
+  touched.value = touch
+  // a second finger pans and zooms: the first one wasn't moving parts
+  if (touch && !event.isPrimary) endPartDrag(true)
   partPress = null
   containerRef.value?.focus({ preventScroll: true })
   clickIsBox = false
   pendingDrag = null
   // the middle button on a part drags it, elsewhere it pans
-  clickIsPan = !startPartPress(event) && panZoom.onPointerDown(event)
-  if (partPress || clickIsPan || event.button !== 0) return
+  const pressed = startPartPress(event)
+  const pans = (touch || !pressed) && panZoom.onPointerDown(event, pressed)
+  // a tap is a click, and browsers send none after a finger was dragged
+  clickIsPan = pans && !touch
+  if (pressed || pans || touch || event.button !== 0) return
   // a left drag selects with a box, outside the editor too; in it, only the select tool
   if (editMode.value && tracks.tool !== 'select') return
   const board = panZoom.screenToSvg(event.clientX, event.clientY)
@@ -942,12 +979,18 @@ function onCanvasPointerDown(event: PointerEvent) {
   ;(event.currentTarget as Element | null)?.setPointerCapture?.(event.pointerId)
 }
 
-function onCanvasPointerMove(event: PointerEvent) {
-  if (panZoom.onPointerMove(event)) return
+/** Puts the cursor where the event is; returns that point on the board. */
+function moveCursor(event: MouseEvent): Point | null {
   const p = panZoom.screenToSvg(event.clientX, event.clientY)
   cursorLocal.value = p ? boardToSwitchLocal(p, settings.value.switchRotation) : null
   updateHoveredPad(cursorLocal.value)
   if (editMode.value) tracks.setCursor(cursorLocal.value)
+  return p
+}
+
+function onCanvasPointerMove(event: PointerEvent) {
+  if (panZoom.onPointerMove(event)) return
+  const p = moveCursor(event)
   if (partPress) {
     movePartDrag(event, cursorLocal.value)
     return
@@ -977,6 +1020,8 @@ function onCanvasPointerMove(event: PointerEvent) {
 function onCanvasPointerUp(event: PointerEvent) {
   panZoom.onPointerUp(event)
   if (partPress) {
+    // with Space it was the left button, which sends a click
+    if (partPress.started || event.pointerType !== 'touch') clickIsBox = true
     endPartDrag(false)
     partPress = null
     return
@@ -1016,6 +1061,8 @@ function onCanvasClick(event: MouseEvent) {
     clickIsPan = clickIsBox = false
     return
   }
+  // a finger doesn't hover: the cursor comes with the tap
+  if (touched.value) moveCursor(event)
   if (!editMode.value) {
     selectPartClick(partUnder(cursorLocal.value), event.shiftKey)
     return
@@ -1030,7 +1077,7 @@ function onCanvasClick(event: MouseEvent) {
     return
   }
   const item = cursorLocal.value
-    ? tracks.itemAt(cursorLocal.value, PICK_TOLERANCE_PX / pxPerMm.value, visibleLayerList.value)
+    ? tracks.itemAt(cursorLocal.value, pickTolerance.value, visibleLayerList.value)
     : null
   // a pad still waiting for its track: start routing from it, as X would
   const pad = hoveredPad.value
@@ -1059,11 +1106,7 @@ function onCanvasDoubleClick() {
     return
   }
   if (tracks.tool !== 'select' || !cursorLocal.value) return
-  const item = tracks.itemAt(
-    cursorLocal.value,
-    PICK_TOLERANCE_PX / pxPerMm.value,
-    visibleLayerList.value,
-  )
+  const item = tracks.itemAt(cursorLocal.value, pickTolerance.value, visibleLayerList.value)
   if (item === null) return
   tracks.selectClick(item, null, false)
   tracks.selectConnected()
@@ -1178,6 +1221,7 @@ onMounted(() => {
           'svg-hidden': error,
           editing: editMode,
           'has-tools': editMode,
+          'pan-ready': panZoom.spaceHeld.value,
           panning: panZoom.isPanning.value,
           'drag-hover': editMode && (dragHover !== null || tracks.isDragging),
           'part-dragging': draggedParts.length > 0,
@@ -1191,6 +1235,7 @@ onMounted(() => {
           ref="svgRef"
           :viewBox="panZoom.viewBoxString.value"
           class="preview-svg"
+          :style="{ touchAction: panZoom.touchAction.value }"
           xmlns="http://www.w3.org/2000/svg"
           @pointerdown="onCanvasPointerDown"
           @pointermove="onCanvasPointerMove"
@@ -1341,6 +1386,8 @@ onMounted(() => {
           </g>
         </svg>
 
+        <PreviewTouchNote :show="panZoom.touchNote.value" />
+
         <!-- View tools, docked on the right edge: zoom, copper layer visibility and
            fullscreen (what is shown, never what is drawn) -->
         <div
@@ -1414,6 +1461,16 @@ onMounted(() => {
             <BiInfoCircle class="flex-shrink-0" />
             <span>{{ viewInfo }}</span>
           </div>
+          <!-- Shift+R for a finger -->
+          <button
+            v-if="touched && selectedParts.length && canMoveParts"
+            type="button"
+            class="btn btn-sm btn-secondary"
+            data-testid="pcb-rotate-part"
+            @click="rotatePart"
+          >
+            <BiArrowClockwise /> Rotate
+          </button>
         </div>
 
         <!-- Track editor tools, docked on the left edge -->
@@ -1595,7 +1652,10 @@ onMounted(() => {
 
 .svg-container {
   cursor: crosshair;
-  touch-action: none;
+}
+
+.svg-container.pan-ready {
+  cursor: grab;
 }
 
 .svg-container.blocked-flash {

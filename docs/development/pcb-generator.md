@@ -632,7 +632,10 @@ move); a preset that fitted the settings at the start is restamped for the new d
 middle press on an unselected part clears the track selection. `Shift+R` steps the rotation by −90°
 (clockwise on screen, KiCad's `Shift+R`) of each dragged part, else each selected one, else the one
 under the cursor, each about its own origin. `Esc` restores the positions and rotations from the
-press, or clears the selection. Moving a part keeps the view, and the middle button pans everywhere
+press, or clears the selection. `Space` + left button is the same as the middle button
+(`useCanvasInput`). A finger drags only selected parts, and only in fullscreen; a second one cancels
+that and zooms. A tap has no hover before it, so `onCanvasClick` places the cursor itself, and the
+**Rotate** button stands in for `Shift+R`. Moving a part keeps the view, and the middle button pans everywhere
 off the parts. Nothing moves while the settings are locked or while a track is drawn or dragged. The
 settings stay the only source, so a moved diode makes a drawn preset stale as the form fields do
 (unless its tracks moved with it). In the track editor every part drag is one step of the editor's

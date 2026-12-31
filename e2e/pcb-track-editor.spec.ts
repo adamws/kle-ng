@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { KeyboardEditorPage } from './pages/KeyboardEditorPage'
+import { touchDrag } from './helpers/touch'
 
 // Draw, select and edit the switch-diode track preset over the pads from the pad
 // geometry JSON (pan/zoom canvas, DRC, undo/redo, stale-preset banner).
@@ -1531,6 +1532,36 @@ test.describe('PCB Generator track editor', () => {
     await page.locator('#diodeSide').selectOption('BACK')
     await expect(next).toHaveCount(0)
   })
+})
+
+test.describe('PCB preview without a middle button', () => {
+  test('Space and the left button move parts and pan', async ({ page }) => {
+    await openPreview(page)
+    await centreCanvas(page)
+    const svg = page.locator(`${EDITOR.CANVAS} svg.preview-svg`)
+    const viewBox = await svg.getAttribute('viewBox')
+    const spaceDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      await page.mouse.move(from.x, from.y)
+      await page.keyboard.down('Space')
+      await page.mouse.down()
+      await page.mouse.move(to.x, to.y, { steps: 5 })
+      await page.mouse.up()
+      await page.keyboard.up('Space')
+    }
+
+    // the diode at (5.08, 4) mm
+    await spaceDrag(await svgToScreen(page, 5.08, 4), await svgToScreen(page, 7.08, 5))
+    await expect(diodeX(page)).toHaveValue('7')
+    await expect(diodeY(page)).toHaveValue('5')
+    await expect(partSelection(page)).toHaveAttribute('data-part', 'D')
+    await expect(svg).toHaveAttribute('viewBox', viewBox!)
+
+    const scroll = await page.evaluate(() => window.scrollY)
+    await spaceDrag(await svgToScreen(page, -6, 0), await svgToScreen(page, -4, 0))
+    await expect(svg).not.toHaveAttribute('viewBox', viewBox!)
+    await expect(diodeX(page)).toHaveValue('7')
+    expect(await page.evaluate(() => window.scrollY)).toBe(scroll)
+  })
 
   test('Esc in a field leaves the field, not fullscreen', async ({ page }) => {
     await openPreview(page)
@@ -1543,5 +1574,65 @@ test.describe('PCB Generator track editor', () => {
     await page.keyboard.press('Escape')
     await expect(field).not.toBeFocused()
     await expect(dialog).toBeVisible()
+  })
+})
+
+test.describe('PCB preview on a touchscreen', () => {
+  test.use({ hasTouch: true })
+  test.skip(({ browserName }) => browserName !== 'chromium', 'touch input needs CDP')
+
+  test('taps select, and in fullscreen a finger moves the selected part', async ({ page }) => {
+    await openPreview(page)
+    await centreCanvas(page)
+    const tap = async (x: number, y: number) => {
+      const p = await svgToScreen(page, x, y)
+      await page.touchscreen.tap(p.x, p.y)
+    }
+    await tap(5.08, 4)
+    await expect(partSelection(page)).toHaveAttribute('data-part', 'D')
+    await page.locator('[data-testid="pcb-rotate-part"]').tap()
+    await expect(diodeRotation(page)).toHaveValue('0')
+    await page.locator('[data-testid="pcb-rotate-part"]').tap()
+    await expect(diodeRotation(page)).toHaveValue('270')
+
+    await page.locator('[data-testid="pcb-fullscreen"]').tap()
+    await expect(page.getByRole('dialog', { name: 'PCB Preview' })).toBeVisible()
+    const svg = page.locator(`${EDITOR.CANVAS} svg.preview-svg`)
+    // the view grows with the canvas
+    await page.waitForTimeout(300)
+    const viewBox = await svg.getAttribute('viewBox')
+    const from = await svgToScreen(page, 5.08, 4)
+    const to = await svgToScreen(page, 7.08, 5)
+    await touchDrag(page, [from], [to])
+    await expect(diodeX(page)).toHaveValue('7')
+    await expect(diodeY(page)).toHaveValue('5')
+    await expect(svg).toHaveAttribute('viewBox', viewBox!)
+
+    // off the part it pans, and a second finger zooms instead of moving the part
+    await touchDrag(page, [await svgToScreen(page, -6, 0)], [await svgToScreen(page, -4, 0)])
+    await expect(svg).not.toHaveAttribute('viewBox', viewBox!)
+    const width = await viewBoxWidth(page)
+    const part = await svgToScreen(page, 7, 5)
+    await touchDrag(
+      page,
+      [part, { x: part.x - 60, y: part.y }],
+      [part, { x: part.x - 120, y: part.y }],
+    )
+    expect(await viewBoxWidth(page)).toBeCloseTo(width / 2, 0)
+    await expect(diodeX(page)).toHaveValue('7')
+  })
+
+  test('taps draw a track', async ({ page }) => {
+    await openPreview(page)
+    await enterPresetMode(page)
+    await page.locator('[data-testid="pcb-tool-route"]').tap()
+    await centreCanvas(page)
+    const start = await padCentre(page, 'SW', '2')
+    const end = await padCentre(page, 'D', '2')
+    await page.touchscreen.tap(start.x, start.y)
+    await expect(page.locator('[data-testid="pcb-route-status"]')).toBeVisible()
+    await page.touchscreen.tap(end.x, end.y)
+    await expect(page.locator('[data-testid="pcb-track-overlay-track"]')).toHaveCount(2)
+    await expect(page.locator('[data-testid="pcb-drc-summary"]')).toHaveText('DRC clean')
   })
 })

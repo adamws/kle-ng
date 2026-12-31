@@ -2,8 +2,8 @@
  * Pan and zoom for an SVG canvas, by driving its viewBox.
  *
  * - `zoomBy(factor)` zooms around the centre of the view (the zoom buttons),
- * - middle-button drag pans; with `touchPans` a finger does too,
- *   for a canvas where it has nothing else to do,
+ * - middle-button drag, Space + left drag and fingers pan, a pinch zooms (see
+ *   useCanvasGestures),
  * - `fit(viewBox)` resets the view,
  * - Ctrl+wheel zooms at the cursor, in fullscreen also the wheel alone; in the
  *   page that scrolls.
@@ -19,6 +19,7 @@
  */
 import { computed, ref, type Ref } from 'vue'
 import type { ViewBox } from '@/types/footprint'
+import { useCanvasGestures } from './useCanvasGestures'
 
 export interface Point {
   x: number
@@ -138,8 +139,6 @@ export function wheelZoomFactor(event: WheelEvent): number {
 }
 
 export interface PanZoomOptions {
-  /** Pan with a finger too. */
-  touchPans?: boolean
   /** Whether the canvas is in fullscreen. */
   expanded?: () => boolean
   /** Largest viewBox width, for drawings larger than MAX_VIEW_WIDTH. */
@@ -159,9 +158,6 @@ export function usePanZoom(
   /** What the view was fitted to, until it is zoomed or panned. */
   const fitted = ref<ViewBox | null>(null)
   const isFitted = computed(() => fitted.value !== null)
-  const isPanning = ref(false)
-
-  let panStart: { ctm: DOMMatrix; client: Point; viewBox: ViewBox; pointerId: number } | null = null
 
   const viewBoxString = computed(() => formatViewBox(viewBox.value))
 
@@ -205,55 +201,29 @@ export function usePanZoom(
     zoomBy(wheelZoomFactor(event), screenToSvg(event.clientX, event.clientY) ?? undefined)
   }
 
-  /** Starts a pan on a button that pans. Returns true if it did. */
-  function onPointerDown(event: PointerEvent): boolean {
-    const wantsPan =
-      event.button === 1 ||
-      (event.button === 0 && options.touchPans && event.pointerType === 'touch')
-    const ctm = svgRef.value?.getScreenCTM()
-    if (!wantsPan || !ctm) return false
-    event.preventDefault()
-    panStart = {
-      ctm,
-      client: { x: event.clientX, y: event.clientY },
-      viewBox: { ...viewBox.value },
-      pointerId: event.pointerId,
-    }
-    isPanning.value = true
-    ;(event.currentTarget as Element | null)?.setPointerCapture?.(event.pointerId)
-    return true
-  }
-
-  function onPointerMove(event: PointerEvent): boolean {
-    if (!panStart || event.pointerId !== panStart.pointerId) return false
-    fitted.value = null
-    // measure with the CTM from the start, the viewBox changes while panning
-    const a = clientToSvg(panStart.ctm, panStart.client.x, panStart.client.y)
-    const b = clientToSvg(panStart.ctm, event.clientX, event.clientY)
-    viewBox.value = panViewBox(panStart.viewBox, { x: b.x - a.x, y: b.y - a.y })
-    return true
-  }
-
-  function onPointerUp(event: PointerEvent): boolean {
-    if (!panStart || event.pointerId !== panStart.pointerId) return false
-    ;(event.currentTarget as Element | null)?.releasePointerCapture?.(event.pointerId)
-    panStart = null
-    isPanning.value = false
-    return true
-  }
+  /** Pans and pinches: what was drawn under the fingers stays there. */
+  const gestures = useCanvasGestures(
+    svgRef,
+    () => options.expanded?.() ?? false,
+    ({ from, to, scale }) => {
+      const a = screenToSvg(from.x, from.y)
+      const b = screenToSvg(to.x, to.y)
+      if (!a || !b) return
+      fitted.value = null
+      const panned = panViewBox(viewBox.value, { x: b.x - a.x, y: b.y - a.y })
+      viewBox.value = zoomViewBoxAt(panned, a, scale, options.maxWidth?.())
+    },
+  )
 
   return {
+    ...gestures,
     viewBox,
     viewBoxString,
-    isPanning,
     isFitted,
     screenToSvg,
     fit,
     setSize,
     zoomBy,
     onWheel,
-    onPointerDown,
-    onPointerMove,
-    onPointerUp,
   }
 }

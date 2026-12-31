@@ -4,12 +4,14 @@
 -->
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { navigationHint } from '@/composables/useCanvasInput'
 import { MAX_VIEW_WIDTH, usePanZoom } from '@/composables/usePanZoom'
 import type { ViewBox } from '@/types/footprint'
 import { SVG_PREVIEW_PADDING } from '@/utils/plate/plate-dimensions'
 import { formatPlateSize } from '@/utils/plate/plate-size'
 import { vTooltip } from '@/directives/vTooltip'
 import PreviewFullscreenButton from './PreviewFullscreenButton.vue'
+import PreviewTouchNote from './PreviewTouchNote.vue'
 import BiFullscreen from 'bootstrap-icons/icons/fullscreen.svg'
 import BiZoomIn from 'bootstrap-icons/icons/zoom-in.svg'
 import BiZoomOut from 'bootstrap-icons/icons/zoom-out.svg'
@@ -43,7 +45,6 @@ const fittedViewBox = computed<ViewBox>(() => {
 
 const svgRef = ref<SVGSVGElement | null>(null)
 const panZoom = usePanZoom(svgRef, fittedViewBox.value, {
-  touchPans: true,
   expanded: () => props.expanded,
   // the view of a tall plate in a wide canvas is much wider than the plate
   maxWidth: () =>
@@ -78,7 +79,8 @@ onUnmounted(() => resizeObserver?.disconnect())
         ref="svgRef"
         :viewBox="panZoom.viewBoxString.value"
         class="plate-svg"
-        :class="{ panning: panZoom.isPanning.value }"
+        :class="{ 'pan-ready': panZoom.spaceHeld.value, panning: panZoom.isPanning.value }"
+        :style="{ touchAction: panZoom.touchAction.value }"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
         aria-label="Plate cutouts and outline"
@@ -91,6 +93,7 @@ onUnmounted(() => resizeObserver?.disconnect())
       >
         <g v-html="drawing.content"></g>
       </svg>
+      <PreviewTouchNote :show="panZoom.touchNote.value" />
 
       <div
         class="canvas-toolstrip canvas-toolstrip-right"
@@ -137,9 +140,9 @@ onUnmounted(() => resizeObserver?.disconnect())
     </div>
 
     <div class="canvas-status-bar">
-      <span class="canvas-status-hint"
-        >middle-drag: pan · {{ expanded ? 'wheel' : 'Ctrl+wheel' }}: zoom</span
-      >
+      <span class="canvas-status-hint">{{
+        navigationHint(panZoom.isTouchPrimaryDevice.value, expanded)
+      }}</span>
       <span class="canvas-status-field" data-testid="plate-2d-size">
         <span class="canvas-status-label">size</span>{{ size }}
       </span>
@@ -152,7 +155,11 @@ onUnmounted(() => resizeObserver?.disconnect())
   display: block;
   width: 100%;
   height: 100%;
-  touch-action: none;
+  user-select: none;
+}
+
+.plate-svg.pan-ready {
+  cursor: grab;
 }
 
 .plate-svg.panning {

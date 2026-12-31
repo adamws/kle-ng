@@ -11,6 +11,8 @@ import type * as THREE from 'three'
 import { formatPlateSize } from '@/utils/plate/plate-size'
 import { vTooltip } from '@/directives/vTooltip'
 import PreviewFullscreenButton from './PreviewFullscreenButton.vue'
+import PreviewTouchNote from './PreviewTouchNote.vue'
+import { navigationHint, useCanvasInput } from '@/composables/useCanvasInput'
 import { wheelZooms } from '@/composables/usePanZoom'
 import BiBox from 'bootstrap-icons/icons/box.svg'
 import BiBoxFill from 'bootstrap-icons/icons/box-fill.svg'
@@ -54,6 +56,17 @@ const modelsTooltip = computed(() =>
     ? 'The 3D models could not be loaded. Click to try again'
     : modelAvailability.value.explanation,
 )
+
+const { spaceHeld, touchNote, touchAction, isTouchPrimaryDevice } = useCanvasInput(
+  canvasRef,
+  () => props.expanded,
+)
+const statusHint = computed(() => {
+  if (isTouchPrimaryDevice.value && props.expanded)
+    return 'drag: rotate · two fingers: pan and zoom'
+  const hint = navigationHint(isTouchPrimaryDevice.value, props.expanded)
+  return isTouchPrimaryDevice.value ? hint : `drag: rotate · ${hint}`
+})
 
 /** Across the shorter side of the view, degrees. */
 const FIELD_OF_VIEW = 45
@@ -201,7 +214,7 @@ watch(
 )
 
 watch(viewMode, applyViewMode)
-watch(() => props.expanded, applyWheelZoom)
+watch([() => props.expanded, spaceHeld], applyInput, { flush: 'sync' })
 watch([modelsShown, viewMode, () => props.components], updateModels)
 
 // Watch visible prop — pause/resume RAF
@@ -351,7 +364,8 @@ async function setupScene() {
   controls.maxDistance = maxDim * 10
   // the middle button pans, as in the 2D view and the PCB preview
   controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN
-  applyWheelZoom()
+  controls.touches.TWO = THREE.TOUCH.DOLLY_PAN
+  applyInput()
 
   if (savedCameraPosition && savedTarget) {
     // Restore user's previous navigation state
@@ -431,14 +445,23 @@ function disposeMesh() {
   }
 }
 
-/** Only in fullscreen: in the page the wheel scrolls, as over the PCB preview. */
-function applyWheelZoom() {
-  if (controls) controls.enableZoom = props.expanded
+/** The rules of useCanvasInput, for OrbitControls. */
+function applyInput() {
+  if (!controls || !runtimeTHREE || !renderer) return
+  const { MOUSE, TOUCH } = runtimeTHREE
+  controls.mouseButtons.LEFT = spaceHeld.value ? MOUSE.PAN : MOUSE.ROTATE
+  // in the page one finger scrolls
+  controls.touches.ONE = props.expanded ? TOUCH.ROTATE : null
+  // OrbitControls sets its own
+  renderer.domElement.style.touchAction = touchAction.value
 }
 
-/** Before OrbitControls gets the wheel: Ctrl+wheel zooms in the page too. */
+/**
+ * Keeps the wheel from OrbitControls where it scrolls the page. Its enableZoom would turn
+ * off the pinch too.
+ */
 function onWheelCapture(event: WheelEvent) {
-  if (controls) controls.enableZoom = wheelZooms(event, props.expanded)
+  if (!wheelZooms(event, props.expanded)) event.stopPropagation()
 }
 
 /** Moves the camera toward the point it looks at (toolbar buttons). */
@@ -479,12 +502,7 @@ function disposeScene() {
 <template>
   <div class="plate-view">
     <div class="plate-view-canvas">
-      <div
-        ref="containerRef"
-        class="plate-3d-preview"
-        @wheel.capture="onWheelCapture"
-        @wheel="applyWheelZoom"
-      >
+      <div ref="containerRef" class="plate-3d-preview" @wheel.capture="onWheelCapture">
         <!-- Loading Three.js -->
         <div v-if="!threeReady" class="preview-placeholder">
           <span
@@ -519,9 +537,11 @@ function disposeScene() {
           ref="canvasRef"
           v-show="canvasShown"
           class="three-canvas"
+          :class="{ 'pan-ready': spaceHeld }"
           data-testid="plate-3d-canvas"
           @mousedown.middle.prevent
         />
+        <PreviewTouchNote :show="touchNote" />
       </div>
 
       <div
@@ -619,9 +639,7 @@ function disposeScene() {
 
     <div class="canvas-status-bar">
       <span class="canvas-status-hint">
-        <template v-if="canvasShown"
-          >drag: rotate · middle-drag: pan · {{ expanded ? 'wheel' : 'Ctrl+wheel' }}: zoom</template
-        >
+        <template v-if="canvasShown">{{ statusHint }}</template>
       </span>
       <span v-if="canvasShown" class="canvas-status-field" data-testid="plate-3d-size">
         <span class="canvas-status-label">size</span>{{ plateSize }}
@@ -655,6 +673,10 @@ function disposeScene() {
   width: 100%;
   height: 100%;
   cursor: grab;
+}
+
+.three-canvas.pan-ready {
+  cursor: move;
 }
 
 .three-canvas:active {

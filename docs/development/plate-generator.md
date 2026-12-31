@@ -843,7 +843,9 @@ Two buttons in the tool strip select the view. Selecting **Wireframe** hides the
 
 ### Controls
 
-`OrbitControls` are always enabled, without a click to activate them, but the wheel only zooms with `Ctrl` or in fullscreen (`wheelZooms()` in `usePanZoom.ts`, the same rule for every preview): otherwise it scrolls the page. A capturing listener sets `enableZoom` before the controls get the event. The tool strip's buttons zoom with `zoomBy()`, which moves the camera along its line of sight. The middle button pans, as in the 2D view. The reset view button restores the camera to its initial auto-fitted position and target.
+`OrbitControls` are always enabled, without a click to activate them, but the wheel only zooms with `Ctrl` or in fullscreen (`wheelZooms()` in `usePanZoom.ts`, the same rule for every preview): otherwise it scrolls the page. A capturing listener keeps the other wheel events from the controls; `enableZoom` stays on, because it would turn off the pinch too. `applyInput()` applies the shared rules below to them: `Space` maps the left button to pan, and one finger only rotates in fullscreen. The tool strip's buttons zoom with `zoomBy()`, which moves the camera along its line of sight. The middle button pans, as in the 2D view. The reset view button restores the camera to its initial auto-fitted position and target.
+
+The rules for every preview, the PCB ones included, are in `composables/useCanvasInput.ts`: `Space` + left button counts as the middle button while the pointer is over the canvas, and in the page `touch-action` leaves one finger to the browser, while a non-passive `touchmove` listener keeps two fingers for the canvas. Gestures go by the `pointerType` of each event, so a laptop with a touchscreen has both; `useTouchDevice()` only picks the help texts. When a finger scrolls the page from a canvas (the browser sends `pointercancel`), `PreviewTouchNote.vue` says that it takes two. `composables/useCanvasGestures.ts` turns the pointers into moves of the view for the 2D canvases, which `usePanZoom` and `PcbRenderViewer` apply.
 
 ### Scene Persistence
 

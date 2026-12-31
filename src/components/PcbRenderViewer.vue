@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch } from 'vue'
 import type { SchematicView } from '@/types/pcb'
+import { useCanvasGestures } from '@/composables/useCanvasGestures'
+import { navigationHint } from '@/composables/useCanvasInput'
 import { wheelZoomFactor, wheelZooms } from '@/composables/usePanZoom'
 import PcbBuildLog from './PcbBuildLog.vue'
 import PreviewFullscreen from './PreviewFullscreen.vue'
 import PreviewFullscreenButton from './PreviewFullscreenButton.vue'
+import PreviewTouchNote from './PreviewTouchNote.vue'
 import { vTooltip } from '@/directives/vTooltip'
 import BiFullscreen from 'bootstrap-icons/icons/fullscreen.svg'
 import BiZoomIn from 'bootstrap-icons/icons/zoom-in.svg'
@@ -39,8 +42,6 @@ const MAX_ZOOM = 10
 
 // Selected tab, tracked by key so it survives changes to the tab set.
 const currentTabKey = ref<string>('')
-/** The pointer that pans, and where it was last. */
-const pan = ref<{ pointerId: number; x: number; y: number } | null>(null)
 
 // Schematic and PCB (front/back) have independent zoom/pan state
 const schematicState = ref({ zoom: 1, panX: 0, panY: 0 })
@@ -125,11 +126,13 @@ function zoomBy(factor: number, at = { x: 0, y: 0 }) {
 function onWheel(event: WheelEvent) {
   if (!wheelZooms(event, expanded.value)) return
   event.preventDefault()
-  const box = (event.currentTarget as Element).getBoundingClientRect()
-  zoomBy(wheelZoomFactor(event), {
-    x: event.clientX - box.x - box.width / 2,
-    y: event.clientY - box.y - box.height / 2,
-  })
+  zoomBy(wheelZoomFactor(event), fromCentre({ x: event.clientX, y: event.clientY }))
+}
+
+/** A point on the screen, from the centre of the canvas. */
+function fromCentre(client: { x: number; y: number }) {
+  const box = canvasRef.value!.getBoundingClientRect()
+  return { x: client.x - box.x - box.width / 2, y: client.y - box.y - box.height / 2 }
 }
 
 // Expanded to the full page. The renders grow with the canvas, and how far they are
@@ -151,25 +154,18 @@ function fit() {
   Object.assign(viewState.value, { zoom: 1, panX: 0, panY: 0 })
 }
 
-// The middle button pans, as in the other previews, and a finger
-function onPointerDown(event: PointerEvent) {
-  const pans = event.button === 1 || (event.button === 0 && event.pointerType === 'touch')
-  if (!pans || pan.value) return
-  pan.value = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
-  ;(event.currentTarget as Element).setPointerCapture?.(event.pointerId)
-}
-
-function onPointerMove(event: PointerEvent) {
-  if (event.pointerId !== pan.value?.pointerId) return
-  viewState.value.panX += event.clientX - pan.value.x
-  viewState.value.panY += event.clientY - pan.value.y
-  pan.value.x = event.clientX
-  pan.value.y = event.clientY
-}
-
-function onPointerUp(event: PointerEvent) {
-  if (event.pointerId === pan.value?.pointerId) pan.value = null
-}
+const canvasRef = ref<HTMLElement>()
+const gestures = useCanvasGestures(
+  canvasRef,
+  () => expanded.value,
+  ({ from, to, scale }) => {
+    if (!canvasRef.value) return
+    viewState.value.panX += to.x - from.x
+    viewState.value.panY += to.y - from.y
+    zoomBy(scale, fromCentre(to))
+  },
+)
+const { isPanning, spaceHeld, touchAction, touchNote, isTouchPrimaryDevice } = gestures
 
 const transformStyle = computed(() => {
   const { panX, panY, zoom } = viewState.value
@@ -178,7 +174,7 @@ const transformStyle = computed(() => {
 
 const statusHint = computed(() => {
   if (!currentSvgUrl.value) return ''
-  return `middle-drag: pan · ${expanded.value ? 'wheel' : 'Ctrl+wheel'}: zoom`
+  return navigationHint(isTouchPrimaryDevice.value, expanded.value)
 })
 
 const backgroundClass = computed(() =>
@@ -211,21 +207,24 @@ const backgroundClass = computed(() =>
       <div v-else class="canvas-window" data-testid="pcb-render-window">
         <div class="render-area">
           <div
+            ref="canvasRef"
             class="render-canvas"
-            :class="[backgroundClass, { panning: pan }]"
+            :class="[backgroundClass, { 'pan-ready': spaceHeld, panning: isPanning }]"
+            :style="{ touchAction }"
             data-testid="pcb-render-canvas"
-            @pointerdown="onPointerDown"
-            @pointermove="onPointerMove"
-            @pointerup="onPointerUp"
-            @pointercancel="onPointerUp"
+            @pointerdown="gestures.onPointerDown"
+            @pointermove="gestures.onPointerMove"
+            @pointerup="gestures.onPointerUp"
+            @pointercancel="gestures.onPointerUp"
             @wheel="onWheel"
-            @mousedown.prevent
+            @mousedown.middle.prevent
           >
             <div v-if="currentSvgUrl" class="svg-wrapper" :style="{ transform: transformStyle }">
               <img ref="imageRef" :src="currentSvgUrl" :alt="`${currentTab?.label} render`" />
             </div>
             <div v-else class="render-missing">No render available for this view</div>
           </div>
+          <PreviewTouchNote :show="touchNote" />
 
           <div
             class="canvas-toolstrip canvas-toolstrip-right"
@@ -347,7 +346,11 @@ const backgroundClass = computed(() =>
   width: 100%;
   height: 100%;
   overflow: hidden;
-  touch-action: none;
+  user-select: none;
+}
+
+.render-canvas.pan-ready {
+  cursor: grab;
 }
 
 .render-canvas.panning {

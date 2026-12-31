@@ -1,3 +1,4 @@
+import { touchDrag } from './helpers/touch'
 import { readFileSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
 import { KeyboardEditorPage } from './pages/KeyboardEditorPage'
@@ -236,6 +237,10 @@ test.describe('Plate Generator', () => {
     await page.waitForTimeout(500)
     await changed(() => drag(PG.THREE_CANVAS, 'left'))
     await changed(() => drag(PG.THREE_CANVAS, 'middle'))
+    // Space makes the left button the middle one
+    await page.keyboard.down('Space')
+    await changed(() => drag(PG.THREE_CANVAS, 'left'))
+    await page.keyboard.up('Space')
     await changed(() => page.locator(PG.RESET_3D).click())
     await changed(() => page.locator(PG.ZOOM_IN_3D).click())
     await changed(() => ctrlWheel(PG.THREE_CANVAS))
@@ -412,5 +417,75 @@ test.describe('Plate Generator', () => {
       'keyboard-plate-dxf.zip',
       'keyboard-plate.svg',
     ])
+  })
+})
+
+test.describe('Plate preview on a touchscreen', () => {
+  test.use({ hasTouch: true })
+  test.skip(({ browserName }) => browserName !== 'chromium', 'touch input needs CDP')
+
+  test('one finger scrolls the page, two move the view', async ({ page }) => {
+    await new KeyboardEditorPage(page).goto()
+    await new CanvasTestHelper(page).loadJsonLayout(JSON.stringify([['A', 'B', 'C']]))
+    const helper = new PlateGeneratorHelper(page)
+    await helper.expandSection()
+    await helper.enableOutline('rectangular')
+    await helper.generateAndWait()
+
+    const centre = async (selector: string) => {
+      // a page that a finger scrolled rolls on for a while
+      let last = -1
+      await expect
+        .poll(async () => {
+          const before = last
+          last = await scrollY()
+          return last === before
+        })
+        .toBe(true)
+      await page
+        .locator(selector)
+        .evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+      const box = (await page.locator(selector).boundingBox())!
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    }
+    const scrollY = () => page.evaluate(() => window.scrollY)
+    const beside = (p: { x: number; y: number }, dx: number, dy = 0) => ({
+      x: p.x + dx,
+      y: p.y + dy,
+    })
+
+    // 2D
+    const plate2d = `${PG.SVG_PREVIEW} svg.plate-svg`
+    const viewBox = () => page.locator(plate2d).getAttribute('viewBox')
+    const width = async () => Number((await viewBox())!.split(' ')[2])
+    let c = await centre(plate2d)
+    const fitted = await viewBox()
+    let scroll = await scrollY()
+    await touchDrag(page, [c], [beside(c, 0, 80)])
+    await expect.poll(scrollY).toBeLessThan(scroll)
+    expect(await viewBox()).toBe(fitted)
+    await expect(page.locator('[data-testid="preview-touch-note"]').first()).toBeVisible()
+
+    c = await centre(plate2d)
+    scroll = await scrollY()
+    const before = await width()
+    await touchDrag(page, [beside(c, -30), beside(c, 30)], [beside(c, -60, 40), beside(c, 60, 40)])
+    expect(await width()).toBeCloseTo(before / 2, 0)
+    expect(await scrollY()).toBe(scroll)
+
+    // 3D
+    await page.locator(PG.RESULTS_TAB_3D).click()
+    const plate3d = page.locator(PG.THREE_CANVAS)
+    await expect(page.locator(PG.ZOOM_IN_3D)).toBeEnabled({ timeout: 15000 })
+    await expect(plate3d).toBeVisible()
+    await page.waitForTimeout(500)
+    c = await centre(PG.THREE_CANVAS)
+    scroll = await scrollY()
+    const shot = await plate3d.screenshot()
+    await touchDrag(page, [beside(c, -30), beside(c, 30)], [beside(c, -70), beside(c, 70)])
+    await expect.poll(async () => (await plate3d.screenshot()).equals(shot)).toBe(false)
+    expect(await scrollY()).toBe(scroll)
+    await touchDrag(page, [c], [beside(c, 0, 80)])
+    await expect.poll(scrollY).toBeLessThan(scroll)
   })
 })
