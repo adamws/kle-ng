@@ -24,12 +24,14 @@ utils/plate/plate-worker.ts        ← Web Worker running buildPlate() off main 
 utils/plate/plate-builder.ts       ← Orchestrates geometry → export
 utils/plate/cutout-generator.ts    ← Switch & stabilizer cutout shapes (maker.js)
 utils/plate/plate-dimensions.ts    ← Shared stabilizer spacing & dimension constants
+utils/plate/low-profile-stabilizers.ts ← Outlines of the Kailh Choc & Gateron stabilizer cutouts
+utils/plate/stabilizer-compatibility.ts ← Which stabilizers go with which switches
 utils/plate/plate-settings-validator.ts ← JSON settings validation; returns PlateSettingsJson on success
 utils/plate/plate-settings-serializer.ts ← Converts between PlateSettings and PlateSettingsJson (serialize/deserialize)
 utils/plate/jscad-cutouts/         ← JSCAD Geom2 / Geom3 geometry modules
 │   ├── geom-utils.ts              ←   Geom2 type alias, placeGeom2, extractGeom2Points, ScriptShapeRegistry, formatting helpers
 │   ├── switch-cutouts.ts          ←   Switch cutout geometry (rectangle, openable)
-│   ├── stabilizer-cutouts.ts      ←   Stabilizer cutout geometry (MX basic/spec, Alps)
+│   ├── stabilizer-cutouts.ts      ←   Stabilizer cutout geometry (MX basic/spec, Alps, low profile)
 │   ├── hole-cutouts.ts            ←   Circular hole geometry
 │   ├── backside-features.ts       ←   3D back-face cuts (snap notches, stabilizer clearance pockets)
 │   ├── encoder-cutouts.ts         ←   Rotary encoder (EC11) constants + 15×15 backside pocket
@@ -357,7 +359,48 @@ Implementation notes:
 - **MX Spec Narrow** — Same as MX Spec but with a narrower wire channel, provides more stable switch placement.
 - **MX Spec + Costar** — MX Spec outline joined with the Costar slot: a 3.3mm x 0.76mm notch at the top of each housing, and a 3.3mm wide bottom notch ending at the slot's edge. Fits both stabilizer families, but Cherry plate mount stabilizers lose part of the edge they clip to. Max fillet radius: 0.38mm.
 - **Costar** — Simple 3.3mm x 14.2mm rectangular cutout pair at the Cherry MX spacing, for Costar plate-mounted stabilizers. Max fillet radius: 1.65mm.
+- **Choc V1** (100mm and 76mm spacebar) — Separate stepped holes, 6.3mm wide with a 3.6mm neck. Max fillet radius: 0.65mm.
+- **Choc V2 type A** — 6.06mm housings joined by a wire slot that opens into the switch cutout, as only 0.14mm of plate would be left between them. Max fillet radius: 0.45mm.
+- **Choc V2 type B** — 5.95mm housings, 4.55mm at the wire, joined by a 1.4mm wire slot. Max fillet radius: 0.33mm.
+- **Gateron Low Profile** — 6mm x 12.5mm housings with a clip notch, joined by a 2.5mm wire slot through the switch cutout. Max fillet radius: 0.55mm.
 - **None** — No stabilizer cutouts.
+
+Sources of the low-profile outlines:
+
+| Type           | Source                                                                                                                                                               |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Choc V1        | [Keebio-Parts][lp-keebio-parts], the same outline in [marbastlib][lp-marbastlib]. 6.25U: 76mm in marbastlib, 100mm for MBK keycaps according to the Mt. Choc project |
+| Choc V2 type A | [Salicylic_acid3][lp-salicylic], turned by 180° so that the wire is at the bottom of the key                                                                         |
+| Choc V2 type B | [Keebio plate generator][lp-kbplategen], `StabilizerCutout.ts`                                                                                                       |
+| Gateron        | Datasheets KS-57B210T (2U) and KS-57B623T (6.25U). The height of the housing and the wire slot are measured from the drawing, not labelled in it                     |
+
+[lp-keebio-parts]: https://github.com/keebio/Keebio-Parts.pretty
+[lp-marbastlib]: https://github.com/ebastler/marbastlib
+[lp-salicylic]: https://github.com/Salicylic-acid3/KiCAD_FootPrint
+[lp-keebio-refs]: https://github.com/keebio/keebio-references/tree/master/Kailh%20Choc%20Stabs
+[lp-kbplategen]: https://github.com/keebio/kb-plategen
+
+**Stabilizer compatibility:**
+
+`plate/stabilizer-compatibility.ts` holds the stabilizer families each switch cutout is used with, and the keycap mount of both. When the plate has stabilizer cutouts and they do not suit the switch, the store's `stabilizerMismatch` is set and `PlateStabilizerWarning.vue` names the reason: `keycaps` when the keycap mounts differ, `height` when they are the same. Its button calls `applySuggestedStabilizer()`. The [table for users](../plate-generator#compatibility) shows the result.
+
+| Statement                                                                      | Source                                                                                                        |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Choc V1 keycaps fit neither Cherry MX nor Choc V2 and Gateron stems            | [Keebio blog][sc-keebio]                                                                                      |
+| Choc V2 and Gateron Low Profile have a Cherry MX stem                          | [Keebio blog][sc-keebio]                                                                                      |
+| Choc V2 stabilizers are sold for Gateron switches too                          | [Keebio shop][sc-keebio-stab] (read as a search result excerpt, the page itself was not accessible)           |
+| Gateron stabilizers with Choc V2 switches                                      | One user's report on [KeebTalk][sc-keebtalk-v2]                                                               |
+| Alps keycap sets with Cherry style stabilizer mounts (Tai-Hao, Alps Throwback) | [KeebTalk][sc-keebtalk-alps]; Alps plates with Cherry stabilizers: [Geekhack][sc-geekhack]                    |
+| Omron B3G-S has an Alps keycap mount                                           | [Deskthority][sp-omron]; nothing found on its stabilizers                                                     |
+| Mini Choc has the Choc V1 keycap mount                                         | [Deskthority][sc-mini]; nothing found on its stabilizers                                                      |
+| Cherry MX and low-profile stabilizers do not replace each other                | Inferred from the different cutouts and plate heights. No source tests it, so the warning only says "unusual" |
+
+[sc-keebio]: https://blog.keeb.io/low-profile-keycap-options-what-works-with-what/
+[sc-keebio-stab]: https://keeb.io/products/kailh-choc-v2-stabilizers
+[sc-keebtalk-v2]: https://www.keebtalk.com/t/what-stabilisers-work-with-choc-v2-switches-need-help-with-pcb-design/24329
+[sc-keebtalk-alps]: https://www.keebtalk.com/t/will-matias-alps-stabilizers-work-fit-with-pcb-or-plate-designed-for-mx-cherry-stabilizers/3311
+[sc-geekhack]: https://geekhack.org/index.php?topic=82916.100
+[sc-mini]: https://deskthority.net/wiki/Kailh_PG1232_series
 
 **Stabilizer spacing by key size:**
 
@@ -428,6 +471,10 @@ Single source of truth for stabilizer spacing and pad dimension constants. Previ
 - `getMxSpecLeftPadVertices(k, spacing, keySize, type)` — Returns the clockwise polygon defining the left MX Spec stabilizer pad (16 points, 20 for `mx-spec-costar`), with kerf compensation applied. The right pad is derived by negating X and reversing winding order.
 - Exported dimension constants: `MX_BASIC_STAB`, `MX_BIDIRECTIONAL_STAB`, `MX_TIGHT_STAB`, `COSTAR_STAB`, `ALPS_STAB`.
 
+#### `plate/low-profile-stabilizers.ts`
+
+Outlines of the Kailh Choc and Gateron stabilizer cutouts. maker.js, JSCAD and the script all use `getLowProfileStabOutlines(type, keySize, sizeAdjust)`, which returns one closed outline, or a left and a right one, or `null` for a key size without a known stabilizer (anything but 2U to 2.75U and 6.25U). Kerf moves every edge inwards by the same distance.
+
 #### `plate/plate-settings-validator.ts`
 
 Consolidates JSON settings validation logic used when importing plate settings from an external JSON file.
@@ -456,7 +503,7 @@ Modules providing `Geom2` geometry objects and corresponding JSCAD script builde
 
 - **`geom-utils.ts`** — `Geom2` type alias (re-exported from `@jscad/modeling`), `placeGeom2(geom, x, y, angle)` for positioning geometry, `extractGeom2Points(geom)` for polygon point extraction, formatting helpers (`fmt`, `fmtVec2`, `formatPoints`) used when emitting JSCAD script literals, and the `ScriptShapeRegistry` class for deduplicating shared primitive expressions in the script output.
 - **`switch-cutouts.ts`** — `createRectangleSwitchGeom` / `buildRectangleSwitchScript` (handles all rectangle-based switch types including Cherry MX basic, Alps, Choc, and custom), `createCherryMxOpenableGeom` / `buildCherryMxOpenableScript`, `createCherryMxAlpsHybridGeom` / `buildCherryMxAlpsHybridScript` (union of overlapping Cherry + Alps rectangles), and the `isRectangleSwitchType` predicate (false for the openable and hybrid types, which are built from multiple primitives).
-- **`stabilizer-cutouts.ts`** — `createStabGeoms` / `buildStabScript` (dispatcher), `createMxBasicStabGeoms` / `buildMxBasicStabScript`, `createMxSpecStabGeoms` / `buildMxSpecStabScript`, `createAlpsStabGeoms` / `buildAlpsStabScript`.
+- **`stabilizer-cutouts.ts`** — `createStabGeoms` / `buildStabScript` (dispatcher), `createMxBasicStabGeoms` / `buildMxBasicStabScript`, `createMxSpecStabGeoms` / `buildMxSpecStabScript`, `createAlpsStabGeoms` / `buildAlpsStabScript`, `createLowProfileStabGeoms` / `buildLowProfileStabScript`. A low-profile stabilizer can be a single piece instead of a left and a right one.
 - **`hole-cutouts.ts`** — `createCircleHoleGeom` / `buildCircleHoleScript` for circular mounting and custom holes.
 - **`backside-features.ts`** — 3D `Geom3` cuts subtracted from the extruded plate during STL/JSCAD export only. Exposes `createCherryMxSnapNotchCuts` (rectangular snap notch sized `7 × (14 + 2 × 1.5) mm` centered on each switch), `createStabBacksideCut` (stabilizer clearance pocket whose dimensions are derived from the actual stab geometry's measured bounding box plus per-type overhang), the `STAB_BACKSIDE_OVERHANGS` lookup table, and the `BacksideCut3D` / `Geom3` types. Both builders accept an optional `ScriptShapeRegistry` so repeated shapes are emitted once.
 - **`encoder-cutouts.ts`** — Rotary encoder (EC11) geometry constants and the handwired backside pocket. Exports `ENCODER_CUTOUT_RADIUS` (handwired circular cutout), `ENCODER_BACKSIDE_SIZE` (15mm handwired pocket), `ENCODER_PCB_CUTOUT_SIZE` (14mm PCB rectangle), plus `createRotaryEncoderBacksideCut` — a 15×15mm centered square backside `Geom3` pocket (same construction as `createCherryMxSnapNotchCuts`, no rotation since it is square). The 2D circular cutout reuses `createCircleHoleGeom` / `buildCircleHoleScript` from `hole-cutouts.ts`; the PCB rectangle reuses the standard switch-cutout primitives.
@@ -673,10 +720,15 @@ When `backsideDepth > 0` and a key has a stabilizer cutout, `createStabBacksideC
 | `costar`           | 0     | 0     | 0    | 0      |
 | `alps-aek`         | 0     | 0     | 0    | 0      |
 | `alps-at101`       | 0     | 0     | 0    | 0      |
+| `choc-v1-*`        | 0.75  | 0.75  | 1.15 | 0.65   |
+| `choc-v2-*`        | 0     | 0     | 0    | 0      |
+| `gateron-lp`       | 0.5   | 0.5   | 0.85 | 2.225  |
 
-`plate/stabilizer-clearance.ts` holds the thickest plate, or ledge above a pocket, that each MX type clears. When the plate has stabilizers and an outline and `thickness − backsideDepth` is above that, the store's `suggestedCutDepth` is set and `PlateCutDepthWarning.vue` offers to leave a 1.5 mm ledge. Costar and Alps types never warn, as their clearance is unknown. It shares its look with `PlateSpacingWarning.vue` through `PlatePreviewNotice.vue`.
+`plate/stabilizer-clearance.ts` holds the thickest plate, or ledge above a pocket, that each MX type, `choc-v1-*` and `gateron-lp` clears. When the plate has stabilizers and an outline and `thickness − backsideDepth` is above that, the store's `suggestedCutDepth` is set and `PlateCutDepthWarning.vue` offers to leave a 1.5 mm ledge (1.2 mm for `choc-v1-*` and `gateron-lp`). Costar, Alps and Choc V2 types never warn, as their clearance is unknown. It shares its look with `PlateSpacingWarning.vue` through `PlatePreviewNotice.vue`.
 
 The MX pockets were checked by sectioning the exported STL against STEP models of 2U and 6.25U Cherry PCB mount stabilizers ([KiSwitch](https://github.com/kiswitch/kiswitch)) and of 2U screw-in ones ([Keychron](https://github.com/Keychron/Keychron-Keyboards-Hardware-Design)), with the plate's top 5 mm above the PCB. The parts reach 10.5 mm below, 9.3 mm above and 15.34 mm beside the switch centre at 2U, so the `mx-tight` pocket matches the `mx-basic` one although its cutout is smaller.
+
+The `choc-v1-*` pocket comes from Kailh's part drawings ([Keebio references][lp-keebio-refs]) and the `gateron-lp` one from the datasheet. Both were checked by intersecting their 3D models with exported plates of 1.2 to 5 mm: they only collide in plates above 1.2 mm without a pocket.
 
 Driving the rectangle off the measured bbox keeps the pocket synchronized with the visible stab cutout when stab geometry is tweaked. Stabilizer clearances are emitted **unconditionally** whenever a stab cutout exists and `backsideDepth > 0` — there is no separate user toggle.
 

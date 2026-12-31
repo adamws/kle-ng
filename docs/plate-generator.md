@@ -58,6 +58,7 @@ The stabilizer cutout has to match how your stabilizers are held: some are fixed
 | Costar                                       | Plate    | Above the plate | **Costar**                                                           |
 | Alps (Apple Extended Keyboard or Dell AT101) | Plate    | Not checked     | **Alps AEK** or **Alps AT101**                                       |
 | Not decided yet, Cherry MX style or Costar   | Either   | Either          | **Cherry MX Spec + Costar**, see [below](#cherry-costar-stabilizers) |
+| Kailh Choc or Gateron Low Profile            | Plate    | Not checked     | See [Low-Profile Stabilizers](#low-profile-stabilizers)              |
 
 If you are not sure which Cherry MX style stabilizers you have, look at the bottom of the housing: PCB mount ones have pins or a screw hole there, plate mount ones do not.
 
@@ -68,8 +69,55 @@ If you are not sure which Cherry MX style stabilizers you have, look at the bott
 
 _Cutouts of a 2U key seen from above, all at the same scale. The dashed square is the switch cutout._
 
-::: info
-There are no cutouts for low-profile stabilizers (Kailh Choc, Gateron Low Profile) yet. The Cherry MX ones do not fit them.
+### Which Stabilizers Fit Which Switches {#compatibility}
+
+One keycap sits on the switch and on its stabilizers, so both need the same keycap mount, and they have to be made for the same height.
+
+| Switch cutout             | Cherry MX, Costar | Alps | Choc V1 | Choc V2 | Gateron LP |
+| ------------------------- | :---------------: | :--: | :-----: | :-----: | :--------: |
+| Cherry MX                 |        ✅         |  ❌  |   ❌    |   ↕️    |     ↕️     |
+| Cherry MX/Alps Hybrid     |        ✅         |  ✅  |   ❌    |   ↕️    |     ↕️     |
+| Alps SKCM/L, SKCP         |        🟡         |  ✅  |   ❌    |   ❌    |     ❌     |
+| Omron B3G                 |        🟡         |  🟡  |   ❌    |   ❌    |     ❌     |
+| Kailh Choc V1 (CPG1350)   |        ❌         |  ❌  |   ✅    |   ❌    |     ❌     |
+| Kailh Mini Choc (CPG1232) |        ❌         |  ❌  |   🟡    |   ❌    |     ❌     |
+| Kailh Choc V2 (CPG1353)   |        ↕️         |  ❌  |   ❌    |   ✅    |     🟡     |
+| Gateron Low Profile       |        ↕️         |  ❌  |   ❌    |   🟡    |     ✅     |
+
+- ✅ **Made for each other.**
+- 🟡 **Possible**, but check your parts:
+  - _Alps and Omron B3G switches with Cherry MX or Costar stabilizers_ need a keycap set made for that, such as Tai-Hao's Alps keycaps. Omron B3G switches take Alps keycaps, but we found no source on their stabilizers.
+  - _Choc V2 and Gateron Low Profile_ stabilizers are used with each other's switches. Keebio sells its Choc V2 stabilizers (type B) for both.
+  - _Mini Choc_ switches have the keycap mount of Choc V1. We found no source on their stabilizers.
+- ↕️ **Different height.** Both take keycaps with a Cherry MX mount, but low-profile switches and stabilizers are made for a lower keyboard.
+- ❌ **No common keycap.** The keycap mounts differ.
+
+For ↕️ and ❌ a warning appears over the preview, with a button that selects suitable stabilizers. You can ignore it: the plate is generated either way. With a **Custom Rectangle** switch cutout there is no warning.
+
+### Low-Profile Stabilizers {#low-profile-stabilizers}
+
+The distance between the two stabilizer stems depends on the type and the key size:
+
+| Cutout type                        | 2U to 2.75U | 6.25U  |
+| ---------------------------------- | ----------- | ------ |
+| **Kailh Choc V1 (100mm spacebar)** | 24 mm       | 100 mm |
+| **Kailh Choc V1 (76mm spacebar)**  | 24 mm       | 76 mm  |
+| **Kailh Choc V2 type A**           | 23.8 mm     | 100 mm |
+| **Kailh Choc V2 type B**           | 24 mm       | 100 mm |
+| **Gateron Low Profile**            | 24 mm       | 100 mm |
+
+<img src="/low-profile-stabilizer-cutouts-light.svg" class="docs-screenshot light-only" alt="The cutouts of a 2U key for Kailh Choc V1, Gateron Low Profile and both types of Kailh Choc V2 stabilizers, drawn to the same scale" />
+<img src="/low-profile-stabilizer-cutouts-dark.svg" class="docs-screenshot dark-only" alt="The cutouts of a 2U key for Kailh Choc V1, Gateron Low Profile and both types of Kailh Choc V2 stabilizers, drawn to the same scale" />
+
+- **Choc V1 spacebars** come with 76 mm or 100 mm between the stems. Measure your keycap; MBK spacebars have 100 mm. Shorter keys are the same in both.
+- **Choc V2 stabilizers** come in two shapes. Type B, sold by Keebio, has housings that get narrower toward the wire. Type A has straight ones.
+- **Other key sizes** get no cutout, because we know of no stabilizers for them.
+- **Plate thickness:** Gateron and Choc V1 stabilizers clip to a 1.2 mm plate, thinner than the default of 1.5 mm. For Choc V2 we found no value.
+- **PCB:** all of them also need openings in the PCB, which the PCB Generator does not make. The wire hook of Choc V1 stabilizers, for example, reaches 3.5 mm below the top of the plate, and the PCB is only 2.2 mm below it.
+- **Merge Cutouts** is worth turning on for Choc V2 type A and Gateron, whose cutouts run into the switch cutout.
+
+::: warning
+The low-profile cutouts follow published drawings but have not been tested with real stabilizers. For each Choc V2 type there was only one source. Make a small test piece before you order a plate. If the wire is on the wrong side of the key, set its **Stabilizer orientation** to 180°.
 :::
 
 ### Plates for Cherry and Costar Stabilizers {#cherry-costar-stabilizers}
@@ -163,7 +211,7 @@ When enabled, a 7 mm × 17 mm rectangular notch centered on each switch cutout i
 
 When **Cut Depth** is greater than 0, the generator automatically cuts stabilizer clearance pockets on the back face. These require no configuration and are generated regardless of whether any named backside feature (e.g. Snap Notch) is enabled. The pocket shape depends on the stabilizer type; MX stabilizer pockets are symmetric about the switch centre. On keys taller than wide, where the stabilizer runs vertically, the pocket turns with it. Stabilizer clearances are 3D-only and do not affect SVG or DXF output.
 
-**When you need them:** the housings of Cherry MX style stabilizers are wider below the plate than the cutout, and their wire runs there too. Without a pocket they fit plates up to about 1.8 mm thick, or 2.2 mm with the roomier **Cherry MX Basic** and **Bidirectional** cutouts. For a thicker plate, set **Cut Depth** to the plate thickness minus 1.5 mm, for example 3.5 mm for a 5 mm plate. A warning over the preview tells you when the pockets are missing or too shallow, with a button that sets this depth. This leaves a 1.5 mm ledge around the cutout, which plate mount stabilizers need to clip to.
+**When you need them:** the housings of Cherry MX style stabilizers are wider below the plate than the cutout, and their wire runs there too. Without a pocket they fit plates up to about 1.8 mm thick, or 2.2 mm with the roomier **Cherry MX Basic** and **Bidirectional** cutouts. For a thicker plate, set **Cut Depth** to the plate thickness minus 1.5 mm, for example 3.5 mm for a 5 mm plate. A warning over the preview tells you when the pockets are missing or too shallow, with a button that sets this depth. This leaves a 1.5 mm ledge around the cutout, which plate mount stabilizers need to clip to. Choc V1 and Gateron Low Profile stabilizers need a ledge of 1.2 mm, so for them the warning appears on the default 1.5 mm plate too, and suggests a depth of 0.3 mm.
 
 <img src="/stabilizer-section-light.svg" class="docs-screenshot light-only" alt="Two cross-sections through a Cherry MX PCB mount stabilizer: in a 1.5 mm plate it has free space below the plate, in a 5 mm plate it sits in a pocket cut from the back" />
 <img src="/stabilizer-section-dark.svg" class="docs-screenshot dark-only" alt="Two cross-sections through a Cherry MX PCB mount stabilizer: in a 1.5 mm plate it has free space below the plate, in a 5 mm plate it sits in a pocket cut from the back" />
@@ -175,7 +223,7 @@ _Cross-section through one stem of a Cherry MX PCB mount stabilizer. Grey: housi
 _The same 5 mm plate from the back: one pocket holds both housings and the wire. Stabilizer model: [KiSwitch](https://github.com/kiswitch/kiswitch), MIT license._
 
 ::: warning
-Costar and Alps pockets have not been validated: they are only as large as the cutouts. Check them against your actual stabilizers before manufacturing.
+Costar, Alps and Kailh Choc V2 pockets have not been validated: they are only as large as the cutouts. The Choc V1 and Gateron Low Profile pockets follow the manufacturers' drawings. Check them against your actual stabilizers before manufacturing.
 :::
 
 ## 3D Preview {#3d-preview}
