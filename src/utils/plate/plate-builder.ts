@@ -945,6 +945,7 @@ export async function buildPlate(
   // for the per-switch backside features further down.
   const switchSignatures = new Set<string>()
   const stabSignatures = new Set<string>()
+  const unstabilizedKeySizes = new Set<number>()
   const emittedSwitchIndices = new Set<number>()
 
   for (let i = 0; i < cutoutPositions.length; i++) {
@@ -1242,9 +1243,13 @@ export async function buildPlate(
           )
           if (stabBacksideCut) stabBacksideCuts.push(stabBacksideCut)
         }
+      } else if (Math.max(keyWidth, keyHeight) >= 2) {
+        unstabilizedKeySizes.add(Math.max(keyWidth, keyHeight))
       }
     }
   }
+
+  components.unstabilizedKeySizes = [...unstabilizedKeySizes].sort((a, b) => a - b)
 
   // Merge overlapping cutouts if enabled
   let finalCutoutModels: Record<string, MakerJs.IModel> = cutoutModels

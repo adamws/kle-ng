@@ -111,7 +111,7 @@ The distance between the two stabilizer stems depends on the type and the key si
 
 - **Choc V1 spacebars** come with 76 mm or 100 mm between the stems. Measure your keycap; MBK spacebars have 100 mm. Shorter keys are the same in both.
 - **Choc V2 stabilizers** come in two shapes. Type B, sold by Keebio, has housings that get narrower toward the wire. Type A has straight ones.
-- **Other key sizes** get no cutout, because we know of no stabilizers for them.
+- **Other key sizes** get no cutout, because we know of no stabilizers for them. A warning over the preview lists the keys of 2U or more that were left out.
 - **Plate thickness:** Gateron and Choc V1 stabilizers clip to a 1.2 mm plate, thinner than the default of 1.5 mm. For Choc V2 we found no value.
 - **PCB:** all of them also need openings in the PCB, which the PCB Generator does not make. The wire hook of Choc V1 stabilizers, for example, reaches 3.5 mm below the top of the plate, and the PCB is only 2.2 mm below it.
 - **Merge Cutouts** is worth turning on for Choc V2 type A and Gateron, whose cutouts run into the switch cutout.

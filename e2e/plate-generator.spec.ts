@@ -118,7 +118,7 @@ test.describe('Plate Generator', () => {
     const editor = new KeyboardEditorPage(page)
     await editor.goto()
     const canvas = new CanvasTestHelper(page)
-    await canvas.loadJsonLayout(JSON.stringify([['A', { w: 2 }, 'B']]))
+    await canvas.loadJsonLayout(JSON.stringify([['A', { w: 2 }, 'B', { w: 7 }, 'C']]))
     const helper = new PlateGeneratorHelper(page)
     await helper.expandSection()
     await helper.generateAndWait()
@@ -142,6 +142,8 @@ test.describe('Plate Generator', () => {
     await page.locator(PG.STABILIZER_APPLY_BTN).click()
     await expect(warning).toBeHidden()
     await expect(page.locator('#stabilizerType')).toHaveValue('choc-v1-100')
+    // they are not made for the 7U key, whose cutout is gone now
+    await expect(page.locator(PG.MISSING_STABILIZER_WARNING)).toContainText('Keys of 7U')
   })
 
   test('generates 3D preview when outline is enabled', async ({ page }) => {

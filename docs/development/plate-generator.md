@@ -384,7 +384,7 @@ Sources of the low-profile outlines:
 
 **Stabilizer compatibility:**
 
-`plate/stabilizer-compatibility.ts` holds the stabilizer families each switch cutout is used with, and the keycap mount of both. When the plate has stabilizer cutouts and they do not suit the switch, the store's `stabilizerMismatch` is set and `PlateStabilizerWarning.vue` names the reason: `keycaps` when the keycap mounts differ, `height` when they are the same. Its button calls `applySuggestedStabilizer()`. The [table for users](../plate-generator#compatibility) shows the result.
+`plate/stabilizer-compatibility.ts` holds the stabilizer families each switch cutout is used with, and the keycap mount of both. When the plate has stabilizer cutouts and they do not suit the switch, the store's `stabilizerMismatch` is set and `PlateStabilizerWarning.vue` names the reason: `keycaps` when the keycap mounts differ, `height` when they are the same. Its button calls `applySuggestedStabilizer()`. Low-profile stabilizers exist for few key sizes: `buildPlate()` puts the sizes of longer keys left without a cutout in `components.unstabilizedKeySizes`, and `PlateMissingStabilizerWarning.vue` lists them. The [table for users](../plate-generator#compatibility) shows the result.
 
 | Statement                                                                      | Source                                                                                                        |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |

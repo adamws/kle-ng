@@ -1,6 +1,6 @@
 <!--
   PlatePreviewNotice: a warning over the bottom of the plate preview, like the PCB
-  StalePresetBanner, with a button that fixes the problem. It can be minimized to its
+  StalePresetBanner, with a button that fixes the problem if there is a fix. It can be minimized to its
   icon, and stays so until it is clicked or the problem is gone.
 -->
 <script setup lang="ts">
@@ -11,9 +11,9 @@ import { vTooltip } from '@/directives/vTooltip'
 
 defineProps<{
   message: string
-  action: string
-  actionTooltip: string
-  actionTestId: string
+  action?: string
+  actionTooltip?: string
+  actionTestId?: string
 }>()
 defineEmits<{ apply: [] }>()
 
@@ -45,9 +45,10 @@ async function setMinimized(value: boolean) {
     <BiExclamationTriangle class="notice-icon" />
     <div class="notice-text">{{ message }}</div>
     <button
+      v-if="action"
       type="button"
       class="btn btn-sm btn-outline-secondary notice-action"
-      v-tooltip="actionTooltip"
+      v-tooltip="actionTooltip ?? ''"
       :data-testid="actionTestId"
       @click="$emit('apply')"
     >

@@ -254,6 +254,7 @@ export const SELECTORS = {
     SPACING_WARNING: '[data-testid="plate-spacing-warning"]',
     SPACING_APPLY_BTN: '[data-testid="plate-spacing-apply-btn"]',
     STABILIZER_WARNING: '[data-testid="plate-stabilizer-warning"]',
+    MISSING_STABILIZER_WARNING: '[data-testid="plate-missing-stabilizer-warning"]',
     STABILIZER_APPLY_BTN: '[data-testid="plate-stabilizer-apply-btn"]',
     CUT_DEPTH_WARNING: '[data-testid="plate-cut-depth-warning"]',
     CUT_DEPTH_APPLY_BTN: '[data-testid="plate-cut-depth-apply-btn"]',

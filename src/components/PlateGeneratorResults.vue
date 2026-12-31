@@ -6,6 +6,7 @@ import BiInfoCircle from 'bootstrap-icons/icons/info-circle.svg'
 import Plate3DPreview from './Plate3DPreview.vue'
 import PlateJscadPreview from './PlateJscadPreview.vue'
 import PlateCutDepthWarning from './PlateCutDepthWarning.vue'
+import PlateMissingStabilizerWarning from './PlateMissingStabilizerWarning.vue'
 import PlateSpacingWarning from './PlateSpacingWarning.vue'
 import PlateSvgPreview from './PlateSvgPreview.vue'
 import PreviewFullscreen from './PreviewFullscreen.vue'
@@ -102,6 +103,7 @@ const expanded = ref(false)
         <div class="canvas-notices">
           <PlateSpacingWarning />
           <PlateStabilizerWarning />
+          <PlateMissingStabilizerWarning />
           <PlateCutDepthWarning />
         </div>
       </div>

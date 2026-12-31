@@ -201,3 +201,15 @@ describe.each([...LOW_PROFILE_STAB_TYPES])('low-profile stabilizer %s', (type) =
     expect(arcs).toHaveLength(corners)
   })
 })
+
+it('reports the long keys that get no stabilizer cutout', async () => {
+  const sizes = [1, 7, 2, 3, 6.25, 7]
+  const keys = sizes.map((width, y) => Object.assign(new Key(), { width, y }))
+  keys.push(Object.assign(new Key(), { height: 4, x: 10 }))
+  const missing = async (stabilizerType: 'choc-v1-100' | 'mx-basic' | 'none') =>
+    (await buildPlate(keys, { cutoutType: 'kailh-choc-cpg1350', stabilizerType })).components
+      ?.unstabilizedKeySizes
+  expect(await missing('choc-v1-100')).toEqual([3, 4, 7])
+  expect(await missing('mx-basic')).toEqual([])
+  expect(await missing('none')).toEqual([])
+})

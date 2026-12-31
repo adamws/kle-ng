@@ -195,6 +195,8 @@ export interface PlateComponents {
   switches: { x: number; y: number; rotation: number }[]
   /** keySize is the length of the key along the stabilizer's wire, in U */
   stabilizers: { x: number; y: number; rotation: number; keySize: number }[]
+  /** Sizes of the keys that need a stabilizer but have none of this type, in U, ascending */
+  unstabilizedKeySizes?: number[]
 }
 
 /**
