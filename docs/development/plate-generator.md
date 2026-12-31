@@ -674,6 +674,8 @@ When `backsideDepth > 0` and a key has a stabilizer cutout, `createStabBacksideC
 | `alps-aek`         | 0     | 0     | 0    | 0      |
 | `alps-at101`       | 0     | 0     | 0    | 0      |
 
+`plate/stabilizer-clearance.ts` holds the thickest plate, or ledge above a pocket, that each MX type clears. When the plate has stabilizers and an outline and `thickness − backsideDepth` is above that, the store's `suggestedCutDepth` is set and `PlateCutDepthWarning.vue` offers to leave a 1.5 mm ledge. Costar and Alps types never warn, as their clearance is unknown. It shares its look with `PlateSpacingWarning.vue` through `PlatePreviewNotice.vue`.
+
 The MX pockets were checked by sectioning the exported STL against STEP models of 2U and 6.25U Cherry PCB mount stabilizers ([KiSwitch](https://github.com/kiswitch/kiswitch)) and of 2U screw-in ones ([Keychron](https://github.com/Keychron/Keychron-Keyboards-Hardware-Design)), with the plate's top 5 mm above the PCB. The parts reach 10.5 mm below, 9.3 mm above and 15.34 mm beside the switch centre at 2U, so the `mx-tight` pocket matches the `mx-basic` one although its cutout is smaller.
 
 Driving the rectangle off the measured bbox keeps the pocket synchronized with the visible stab cutout when stab geometry is tweaked. Stabilizer clearances are emitted **unconditionally** whenever a stab cutout exists and `backsideDepth > 0` — there is no separate user toggle.

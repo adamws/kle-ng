@@ -12,6 +12,7 @@ import * as jscadModeling from '@jscad/modeling'
 import { serialize as serializeStl } from '@jscad/stl-serializer'
 import type {
   CutoutType,
+  PlateComponents,
   PlateGenerationResult,
   KeyCutoutPosition,
   StabilizerType,
@@ -48,6 +49,7 @@ import {
   createCherryMxAlpsHybridGeom,
   buildCherryMxAlpsHybridScript,
   createStabGeoms,
+  stabVerticalTurnDeg,
   buildStabScript,
   type StabType,
   createCircleHoleGeom,
@@ -926,6 +928,13 @@ export async function buildPlate(
   const cutoutModels: Record<string, MakerJs.IModel> = {}
   const namedGeoms: JscadNamedGeom[] = []
   const stabBacksideCuts: BacksideCut3D[] = []
+  const components: PlateComponents = {
+    cutoutType,
+    stabilizerType,
+    thickness,
+    switches: [],
+    stabilizers: [],
+  }
 
   // Stacked keys (alternative layouts, or collapsed VIA layout options) can share a
   // switch position while differing in size. Each switch/stab cutout is emitted
@@ -1109,6 +1118,7 @@ export async function buildPlate(
         )
       }
       namedGeoms.push({ varName, geom: switchGeom, scriptLines })
+      components.switches.push({ x: keyCenterX, y: keyCenterY, rotation: switchRotDeg })
     }
 
     // Create stabilizer cutout if enabled
@@ -1200,6 +1210,12 @@ export async function buildPlate(
           varName: stabVarName,
           geom: stabGeom,
           scriptLines: stabScriptLines ?? undefined,
+        })
+        components.stabilizers.push({
+          x: stabKeyCenterX,
+          y: stabKeyCenterY,
+          rotation: totalStabRotation + stabVerticalTurnDeg(stabOpts),
+          keySize: Math.max(keyWidth, keyHeight),
         })
 
         if (backsideDepth > 0) {
@@ -1540,5 +1556,6 @@ export async function buildPlate(
     mergedDxfContent,
     jscadScript,
     stlData,
+    components,
   }
 }

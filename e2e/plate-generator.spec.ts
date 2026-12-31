@@ -82,6 +82,37 @@ test.describe('Plate Generator', () => {
     await expect(warning).toBeVisible()
   })
 
+  test('warns about a thick plate without stabilizer pockets, and cuts them', async ({ page }) => {
+    const editor = new KeyboardEditorPage(page)
+    await editor.goto()
+    const canvas = new CanvasTestHelper(page)
+    await canvas.loadJsonLayout(JSON.stringify([['A', { w: 2 }, 'B']]))
+    const helper = new PlateGeneratorHelper(page)
+    await helper.expandSection()
+    await helper.enableOutline('rectangular')
+    await helper.generateAndWait()
+
+    const warning = page.locator(PG.CUT_DEPTH_WARNING)
+    await expect(warning).toBeHidden()
+
+    await page.locator(PG.TAB_3D_SETTINGS).click()
+    await page.locator('#plateThickness input').fill('5')
+    await page.locator('#plateThickness input').blur()
+    await expect(warning).toContainText('5 mm plate')
+
+    // both warnings fit over the preview, one below the other
+    await page.locator(PG.TAB_CUTOUTS).click()
+    await page.locator('#cutoutType').selectOption('kailh-choc-cpg1350')
+    const spacing = (await page.locator(PG.SPACING_WARNING).boundingBox())!
+    const depth = (await warning.boundingBox())!
+    expect(spacing.y + spacing.height).toBeLessThanOrEqual(depth.y)
+
+    await page.locator(PG.CUT_DEPTH_APPLY_BTN).click()
+    await expect(warning).toBeHidden()
+    await page.locator(PG.TAB_3D_SETTINGS).click()
+    await expect(page.locator('#backsideDepth input')).toHaveValue('3.5')
+  })
+
   test('generates 3D preview when outline is enabled', async ({ page }) => {
     const editor = new KeyboardEditorPage(page)
     await editor.goto()

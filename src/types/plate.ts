@@ -179,9 +179,25 @@ export interface KeyCutoutPosition {
 }
 
 /**
+ * The switches and stabilizers of a generated plate. Positions are in mm in the
+ * plate's frame (y up), rotations in degrees, counterclockwise.
+ */
+export interface PlateComponents {
+  cutoutType: CutoutType
+  stabilizerType: StabilizerType
+  /** Plate thickness in mm */
+  thickness: number
+  switches: { x: number; y: number; rotation: number }[]
+  /** keySize is the length of the key along the stabilizer's wire, in U */
+  stabilizers: { x: number; y: number; rotation: number; keySize: number }[]
+}
+
+/**
  * Result of plate generation containing all export formats
  */
 export interface PlateGenerationResult {
+  /** Where the switches and stabilizers sit, for their models in the 3D preview */
+  components?: PlateComponents
   /** SVG content for preview (uses 100% dimensions to avoid scaling artifacts) */
   svgPreview: string
   /** SVG content for download (uses mm units for CAD software) */

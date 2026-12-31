@@ -26,6 +26,7 @@ import {
   getSuggestedSpacing,
   type KeySpacing,
 } from '@/utils/plate/switch-spacing'
+import { getSuggestedCutDepth } from '@/utils/plate/stabilizer-clearance'
 import { saveBlob } from '@/utils/download'
 import { createZip } from '@/utils/zip'
 
@@ -96,6 +97,17 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
   const suggestedSpacing = computed(() =>
     getSuggestedSpacing(settings.value.cutoutType, keySpacing.value),
   )
+
+  /**
+   * Set when the plate is too thick for its stabilizers and needs (deeper) clearance
+   * pockets, mm. Thickness and cut depth only apply to a plate with an outline.
+   */
+  const suggestedCutDepth = computed(() => {
+    const { outline, stabilizerType, thickness, backsideDepth } = settings.value
+    const hasStabilizers = !!generationState.value.result?.components?.stabilizers.length
+    if (!hasStabilizers || outline.outlineType === 'none') return null
+    return getSuggestedCutDepth(stabilizerType, thickness, backsideDepth)
+  })
 
   // Persistent worker instance (created lazily on first generate)
   let worker: Worker | null = null
@@ -457,6 +469,11 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
     if (generationState.value.result && !hasSettingsErrors()) generatePlate()
   }
 
+  /** Deepen the back pockets as suggested; the settings watcher updates the plate. */
+  function applySuggestedCutDepth(): void {
+    if (suggestedCutDepth.value !== null) settings.value.backsideDepth = suggestedCutDepth.value
+  }
+
   function clearCache(): void {
     cache.clear()
   }
@@ -491,6 +508,8 @@ export const usePlateGeneratorStore = defineStore('plateGenerator', () => {
     keySpacing,
     suggestedSpacing,
     applySuggestedSpacing,
+    suggestedCutDepth,
+    applySuggestedCutDepth,
     generatePlate,
     resetGeneration,
     requestRegenerate,

@@ -5,6 +5,7 @@ import { storeToRefs } from 'pinia'
 import BiInfoCircle from 'bootstrap-icons/icons/info-circle.svg'
 import Plate3DPreview from './Plate3DPreview.vue'
 import PlateJscadPreview from './PlateJscadPreview.vue'
+import PlateCutDepthWarning from './PlateCutDepthWarning.vue'
 import PlateSpacingWarning from './PlateSpacingWarning.vue'
 
 const plateStore = usePlateGeneratorStore()
@@ -95,8 +96,11 @@ const hasJscad = computed(() => !!result.value?.jscadScript)
         <PlateJscadPreview :jscadScript="result?.jscadScript" />
       </div>
 
-      <!-- Over the bottom of the preview, so it never resizes it -->
-      <PlateSpacingWarning class="preview-notice" :class="`on-${activeTab}`" />
+      <!-- Over the bottom of the preview, so they never resize it -->
+      <div class="preview-notices" :class="`on-${activeTab}`">
+        <PlateSpacingWarning />
+        <PlateCutDepthWarning />
+      </div>
     </template>
 
     <!-- Idle State -->
@@ -216,8 +220,11 @@ const hasJscad = computed(() => !!result.value?.jscadScript)
   overflow: hidden;
 }
 
-.preview-notice {
+.preview-notices {
   position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   left: 8px;
   right: 8px;
   bottom: 8px;
@@ -225,12 +232,12 @@ const hasJscad = computed(() => !!result.value?.jscadScript)
 }
 
 /* clear of the view buttons and the "Click to navigate" hint */
-.preview-notice.on-3d {
+.preview-notices.on-3d {
   bottom: 66px;
 }
 
 /* clear of the expand button */
-.preview-notice.on-jscad {
+.preview-notices.on-jscad {
   bottom: 30px;
 }
 
