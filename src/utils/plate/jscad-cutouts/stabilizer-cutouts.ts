@@ -7,6 +7,7 @@
  * Callers use placeGeom2() to apply total rotation and key-center translation.
  */
 import * as jscadModeling from '@jscad/modeling'
+import { fitCornerRadius, shortestEdge } from '../corner-radius'
 import { fmt, fmtVec2, formatPoints, type Geom2, ScriptShapeRegistry } from './geom-utils'
 import {
   getCherryMxStabilizerSpacing,
@@ -20,7 +21,6 @@ import {
   type MxSpecStabType,
 } from '../plate-dimensions'
 import {
-  getLowProfileMaxFilletRadius,
   getLowProfileStabOutlines,
   isLowProfileStabType,
   roundCorners,
@@ -71,8 +71,7 @@ export function createMxBasicStabGeoms(
   const { width: stabWidth, height: stabHeight, moveYBase } = getMxBasicStabDimensions(type)
   const w = stabWidth - sizeAdjust
   const h = stabHeight - sizeAdjust
-  const maxFillet = Math.min(stabWidth, stabHeight) / 2
-  const clampedFillet = Math.min(filletRadius, maxFillet)
+  const clampedFillet = fitCornerRadius(filletRadius, Math.min(w, h))
 
   // Pad center Y in local (horizontal) stab space:
   // moveYBase is the bottom edge for zero-kerf pad; center = moveYBase + stabHeight/2.
@@ -132,8 +131,7 @@ export function buildMxBasicStabScript(
   const { width: stabWidth, height: stabHeight, moveYBase } = getMxBasicStabDimensions(type)
   const w = stabWidth - sizeAdjust
   const h = stabHeight - sizeAdjust
-  const maxFillet = Math.min(stabWidth, stabHeight) / 2
-  const clampedFillet = Math.min(filletRadius, maxFillet)
+  const clampedFillet = fitCornerRadius(filletRadius, Math.min(w, h))
   const localCenterY = moveYBase + stabHeight / 2
 
   // Compute final pad centers: rotate isVertical (-90°) then totalRotDeg, then key center offset
@@ -316,8 +314,7 @@ export function createAlpsStabGeoms(
   const { width: stabWidth, height: stabHeight, moveYBase } = ALPS_STAB
   const w = stabWidth - sizeAdjust
   const h = stabHeight - sizeAdjust
-  const maxFillet = Math.min(stabWidth, stabHeight) / 2
-  const clampedFillet = Math.min(filletRadius, maxFillet)
+  const clampedFillet = fitCornerRadius(filletRadius, Math.min(w, h))
   const localCenterY = moveYBase + stabHeight / 2
 
   function makePad(xOffset: number): Geom2 {
@@ -363,8 +360,7 @@ export function buildAlpsStabScript(
   const { width: stabWidth, height: stabHeight, moveYBase } = ALPS_STAB
   const w = stabWidth - sizeAdjust
   const h = stabHeight - sizeAdjust
-  const maxFillet = Math.min(stabWidth, stabHeight) / 2
-  const clampedFillet = Math.min(filletRadius, maxFillet)
+  const clampedFillet = fitCornerRadius(filletRadius, Math.min(w, h))
   const localCenterY = moveYBase + stabHeight / 2
 
   const angle = (isVertical ? -90 : 0) + totalRotDeg
@@ -428,7 +424,7 @@ function lowProfileOutlines(type: LowProfileStabType, opts: StabCutoutOptions): 
   const { keyWidth, keyHeight, filletRadius = 0, sizeAdjust = 0 } = opts
   const outlines = getLowProfileStabOutlines(type, Math.max(keyWidth, keyHeight), sizeAdjust)
   if (!outlines) return null
-  const radius = Math.min(filletRadius, getLowProfileMaxFilletRadius(type))
+  const radius = fitCornerRadius(filletRadius, Math.min(...outlines.map((o) => shortestEdge(o))))
   return outlines.map((points) => roundCorners(points, radius))
 }
 

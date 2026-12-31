@@ -51,7 +51,7 @@ describe('PlateStabilizerWarning', () => {
     expect(wrapper.find(APPLY).text()).toBe('Use Gateron Low Profile')
     await wrapper.find(APPLY).trigger('click')
     expect(plate.settings.stabilizerType).toBe('gateron-lp')
-    expect(plate.settings.stabilizerFilletRadius).toBe(0.55)
+    expect(plate.settings.stabilizerFilletRadius).toBe(0.58)
     expect(wrapper.find(WARNING).exists()).toBe(false)
   })
 

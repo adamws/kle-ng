@@ -17,6 +17,8 @@
  *   housing and the wire slot are measured from the drawing, not labelled in it.
  */
 
+import { maxCornerRadiusRounded, shortestEdge } from './corner-radius'
+
 export const LOW_PROFILE_STAB_TYPES = [
   'choc-v1-100',
   'choc-v1-76',
@@ -37,8 +39,6 @@ interface LowProfileStab {
   spacing: number
   /** The same for 6.25U keys. */
   spacebarSpacing: number
-  /** Largest corner radius: under half of the shortest edge between two corners. */
-  maxFilletRadius: number
   /** Closed outlines for a distance `s`; every corner is a right angle. */
   outlines: (s: number) => Point[][]
 }
@@ -63,12 +63,11 @@ const chocV1 = (s: number): Point[][] => {
 }
 
 const LOW_PROFILE_STABS: Record<LowProfileStabType, LowProfileStab> = {
-  'choc-v1-100': { spacing: 12, spacebarSpacing: 50, maxFilletRadius: 0.65, outlines: chocV1 },
-  'choc-v1-76': { spacing: 12, spacebarSpacing: 38, maxFilletRadius: 0.65, outlines: chocV1 },
+  'choc-v1-100': { spacing: 12, spacebarSpacing: 50, outlines: chocV1 },
+  'choc-v1-76': { spacing: 12, spacebarSpacing: 38, outlines: chocV1 },
   'choc-v2-a': {
     spacing: 11.9025,
     spacebarSpacing: 50,
-    maxFilletRadius: 0.45,
     // The wire slot opens into the switch cutout: only 0.14 mm of plate would be
     // left between them. The outline reaches just far enough into the cutout for that,
     // so that it hardly widens a switch cutout of less than 14 mm.
@@ -87,7 +86,6 @@ const LOW_PROFILE_STABS: Record<LowProfileStabType, LowProfileStab> = {
   'choc-v2-b': {
     spacing: 12,
     spacebarSpacing: 50,
-    maxFilletRadius: 0.33,
     outlines: (s) =>
       symmetric([
         [s - 2.275, -7.5809],
@@ -105,7 +103,6 @@ const LOW_PROFILE_STABS: Record<LowProfileStabType, LowProfileStab> = {
   'gateron-lp': {
     spacing: 12,
     spacebarSpacing: 50,
-    maxFilletRadius: 0.55,
     outlines: (s) =>
       symmetric([
         [s - 3, -0.15],
@@ -122,8 +119,10 @@ const LOW_PROFILE_STABS: Record<LowProfileStabType, LowProfileStab> = {
   },
 }
 
-export function getLowProfileMaxFilletRadius(type: LowProfileStabType): number {
-  return LOW_PROFILE_STABS[type].maxFilletRadius
+/** Largest corner radius: half of the shortest edge on any key size. */
+export function getLowProfileMaxFilletRadius(type: LowProfileStabType, sizeAdjust = 0): number {
+  const outlines = [2, 6.25].flatMap((size) => getLowProfileStabOutlines(type, size, sizeAdjust)!)
+  return maxCornerRadiusRounded(Math.min(...outlines.map((points) => shortestEdge(points))))
 }
 
 /**

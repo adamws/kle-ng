@@ -4,6 +4,8 @@
  * to ensure a single source of truth for all spacing and dimension values.
  */
 
+import { D } from '@/utils/decimal-math'
+
 /**
  * Get the Cherry MX stabilizer spacing (in mm) for a given key size in units.
  * Returns null if key size < 2 (no stabilizer needed).
@@ -40,6 +42,14 @@ export function getAlpsStabilizerSpacing(keySize: number, isAt101: boolean): num
     if (keySize >= minKeySize) return spacing
   }
   return null
+}
+
+/** How far the notches of the Cherry MX Openable cutout stick out, mm. */
+const OPENABLE_NOTCH_WIDTH = 0.8
+
+/** The same after kerf compensation, which moves only their outer edge. */
+export function getOpenableNotchWidth(sizeAdjust: number): number {
+  return D.sub(OPENABLE_NOTCH_WIDTH, D.div(sizeAdjust, 2))
 }
 
 /** Dimensions for mx-basic stabilizer pads */
@@ -157,6 +167,15 @@ export function getMxSpecLeftPadVertices(
 
   // Clockwise polygon. Right pad = negate all X + reverse for CCW.
   return [pA, ...topNotch, pB, pW, pX, pY, pZ, pC, pD, pE, pF, pG, pH, pI, pJ, pK, pL]
+}
+
+/** The channel's far end, where the left and right cutouts meet: the only edge at x = spacing. */
+export function isMxSpecOpenEdge(
+  spacing: number,
+  from: [number, number],
+  to: [number, number],
+): boolean {
+  return from[0] === spacing && to[0] === spacing
 }
 
 /** Space around the drawing in the SVG preview's viewBox, so that edges are not clipped, mm. */
