@@ -1030,6 +1030,20 @@ describe('Plate Builder – stabilizer clearance pockets', () => {
     expect(pocket('mx-basic').maxY).toBeCloseTo(10.75, 3)
   })
 
+  it.each([
+    'mx-basic',
+    'mx-tight',
+    'mx-bidirectional',
+    'mx-spec',
+    'mx-spec-narrow',
+    'mx-spec-costar',
+  ] as const)('leaves room for the housing and PCB hook behind a thick plate with %s', (type) => {
+    // 2u Cherry MX and screw-in models reach 10.5 mm below and 15.3 mm beside the switch centre
+    const p = pocket(type)
+    expect(p.minY).toBeLessThan(-10.5)
+    expect(p.maxX).toBeGreaterThan(15.3)
+  })
+
   it('keeps the Alps pocket on its slots, below the switch centre', () => {
     expect(pocket('alps-aek').maxY).toBeLessThan(0)
   })

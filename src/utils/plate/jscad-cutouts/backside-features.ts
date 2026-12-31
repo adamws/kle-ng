@@ -42,7 +42,8 @@ export interface StabBacksideOverhang {
 /** Per-stabilizer-type overhang offsets. */
 export const STAB_BACKSIDE_OVERHANGS: Record<StabType, StabBacksideOverhang> = {
   'mx-basic': { left: 0, right: 0, top: 3.5, bottom: 1.75, symmetric: true },
-  'mx-tight': { left: 0, right: 0, top: 3.5, bottom: 1.75, symmetric: true },
+  // same pocket as mx-basic: the housings behind the smaller cutout are no smaller
+  'mx-tight': { left: 0.125, right: 0.125, top: 4.75, bottom: 2.75, symmetric: true },
   'mx-bidirectional': { left: 0, right: 0, top: 1.75, bottom: 1.75, symmetric: true },
   'mx-spec': { left: 0, right: 0, top: 1.31, bottom: 3, symmetric: true },
   'mx-spec-narrow': { left: 0, right: 0, top: 1.31, bottom: 3, symmetric: true },
