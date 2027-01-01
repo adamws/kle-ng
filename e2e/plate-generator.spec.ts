@@ -1,6 +1,6 @@
 import { touchDrag } from './helpers/touch'
 import { readFileSync } from 'node:fs'
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { KeyboardEditorPage } from './pages/KeyboardEditorPage'
 import { CanvasTestHelper } from './helpers/canvas-test-helpers'
 import { PlateGeneratorHelper } from './helpers/plate-generator-helpers'
@@ -177,7 +177,41 @@ test.describe('Plate Generator', () => {
     await expect.poll(async () => (await canvasSize()).height).toBeCloseTo(before.height, 0)
   })
 
-  test('zooms and pans the previews, and leaves the wheel to the page', async ({ page }) => {
+  const drag = async (page: Page, selector: string, button: 'left' | 'middle') => {
+    const box = (await page.locator(selector).boundingBox())!
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+    await page.mouse.move(x, y)
+    await page.mouse.down({ button })
+    await page.mouse.move(x + 60, y + 30, { steps: 4 })
+    await page.mouse.up({ button })
+  }
+
+  const ctrlWheel = async (page: Page, selector: string) => {
+    await page.locator(selector).hover()
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -200)
+    await page.keyboard.up('Control')
+  }
+
+  /** Waits until the page has not scrolled for a while. */
+  const scrollEnd = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const done = () => {
+            window.removeEventListener('scroll', restart)
+            resolve()
+          }
+          let timer = setTimeout(done, 500)
+          const restart = () => {
+            clearTimeout(timer)
+            timer = setTimeout(done, 500)
+          }
+          window.addEventListener('scroll', restart)
+        }),
+    )
+
+  test('zooms and pans the 2D preview, and leaves the wheel to the page', async ({ page }) => {
     const editor = new KeyboardEditorPage(page)
     await editor.goto()
     const canvas = new CanvasTestHelper(page)
@@ -187,44 +221,50 @@ test.describe('Plate Generator', () => {
     await helper.enableOutline('rectangular')
     await helper.generateAndWait()
 
-    const drag = async (selector: string, button: 'left' | 'middle') => {
-      const box = (await page.locator(selector).boundingBox())!
-      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-      await page.mouse.move(x, y)
-      await page.mouse.down({ button })
-      await page.mouse.move(x + 60, y + 30, { steps: 4 })
-      await page.mouse.up({ button })
-    }
-
-    // 2D
     const plate2d = `${PG.SVG_PREVIEW} svg.plate-svg`
     const viewBox = () => page.locator(plate2d).getAttribute('viewBox')
+    // the view takes the canvas's proportions once that is measured
+    const proportions = async () => {
+      const box = (await page.locator(plate2d).boundingBox())!
+      const [, , width, height] = (await viewBox())!.split(' ').map(Number)
+      return width! / height! / (box.width / box.height)
+    }
+    await expect.poll(proportions).toBeCloseTo(1, 2)
     const fitted = await viewBox()
     await page.locator(PG.ZOOM_IN_2D).click()
     const zoomed = await viewBox()
     expect(zoomed).not.toBe(fitted)
     // as in the PCB preview: the middle button pans, the left one doesn't
-    await drag(plate2d, 'left')
+    await drag(page, plate2d, 'left')
     expect(await viewBox()).toBe(zoomed)
-    await drag(plate2d, 'middle')
+    await drag(page, plate2d, 'middle')
     const panned = await viewBox()
     expect(panned).not.toBe(zoomed)
     const scrollBefore = await page.evaluate(() => window.scrollY)
     await page.mouse.wheel(0, -200)
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(scrollBefore)
     expect(await viewBox()).toBe(panned)
-    const ctrlWheel = async (selector: string) => {
-      await page.locator(selector).hover()
-      await page.keyboard.down('Control')
-      await page.mouse.wheel(0, -200)
-      await page.keyboard.up('Control')
-    }
-    await ctrlWheel(plate2d)
+    // WebKit animates that scroll: until it ends, the canvas moves away from the mouse
+    await scrollEnd(page)
+    await ctrlWheel(page, plate2d)
     await expect.poll(viewBox).not.toBe(panned)
     await page.locator(PG.ZOOM_FIT_2D).click()
     expect(await viewBox()).toBe(fitted)
+  })
 
-    // 3D: works without a click to activate it first
+  test('zooms and pans the 3D preview, and leaves the wheel to the page', async ({ page }) => {
+    // every step compares screenshots, which are slow with software WebGL
+    test.slow()
+    const editor = new KeyboardEditorPage(page)
+    await editor.goto()
+    const canvas = new CanvasTestHelper(page)
+    await canvas.loadJsonLayout(JSON.stringify([['A', 'B', 'C']]))
+    const helper = new PlateGeneratorHelper(page)
+    await helper.expandSection()
+    await helper.enableOutline('rectangular')
+    await helper.generateAndWait()
+
+    // works without a click to activate it first
     await page.locator(PG.RESULTS_TAB_3D).click()
     const plate3d = page.locator(PG.THREE_CANVAS)
     await expect(page.locator(PG.ZOOM_IN_3D)).toBeEnabled({ timeout: 15000 })
@@ -237,15 +277,15 @@ test.describe('Plate Generator', () => {
     }
     await expect(plate3d).toBeVisible()
     await page.waitForTimeout(500)
-    await changed(() => drag(PG.THREE_CANVAS, 'left'))
-    await changed(() => drag(PG.THREE_CANVAS, 'middle'))
+    await changed(() => drag(page, PG.THREE_CANVAS, 'left'))
+    await changed(() => drag(page, PG.THREE_CANVAS, 'middle'))
     // Space makes the left button the middle one
     await page.keyboard.down('Space')
-    await changed(() => drag(PG.THREE_CANVAS, 'left'))
+    await changed(() => drag(page, PG.THREE_CANVAS, 'left'))
     await page.keyboard.up('Space')
     await changed(() => page.locator(PG.RESET_3D).click())
     await changed(() => page.locator(PG.ZOOM_IN_3D).click())
-    await changed(() => ctrlWheel(PG.THREE_CANVAS))
+    await changed(() => ctrlWheel(page, PG.THREE_CANVAS))
     // without Ctrl the wheel still scrolls the page
     const scroll3d = await page.evaluate(() => window.scrollY)
     await page.mouse.wheel(0, -100)
